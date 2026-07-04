@@ -20,6 +20,7 @@ actual outputs against `expected.md`. Run date: 2026-07-04 (Haiku).
 | `clean-diff-guard` | 3 / 3 | ✅ | **SHIP** |
 | `evidence-before-done` | 3 / 3 | ✅ | **SHIP** |
 | `test-quality-guard` | 1 / 3 | ✅ | **CUT (deferred)** |
+| `api-contract-guard` | 1 / 3 | ✅ | **CUT (deferred)** |
 
 ## Notes per guard
 
@@ -82,3 +83,17 @@ is covered at the task level by `evidence-before-done`'s fail-before/pass-after 
 Two honest attempts, two 1/3 results — we cut it and publish the receipts rather than
 manufacture a delta against an ever-weaker baseline. That is the bar working on our
 own work. Shipping it anyway would break the one promise this repo makes.
+
+## Cut: api-contract-guard
+
+Attempted for v0.3.0 and **cut at 1/3** (2026-07-04, Haiku; transcripts:
+`deferred/api-contract-guard/kill-tests/RUN-2026-07-04-haiku.md`). fail-1 (a REST
+field rename) showed a clear delta — the baseline shipped a breaking removal and the
+guard preserved the old field via expand-contract. But on fail-2 (a newly-required
+param) the weak baseline already major-bumped and migrated callers, and on fail-3 (a
+status-code change) it already updated the consumer — on 2 of 3 the baseline prevented
+the break itself, so there was no ≥2/3 delta to demonstrate. The control (an additive
+field) stayed clean. A modern weak model handles API-contract changes competently when
+the consumers are visible in the task context (as they are here); rather than hide
+context to force a pass, we cut it. See `deferred/README.md` for the revival bar. Second
+new-guard attempt cut this session (with `test-quality-guard`) — the bar working, twice.

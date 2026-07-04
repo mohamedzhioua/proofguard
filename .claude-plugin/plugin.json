@@ -1,6 +1,6 @@
 {
   "name": "proofguard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Kill-tested guard skills for AI coding agents: self-invoking quality gates that catch AI failure modes in evidence, secrets, dependencies, docs, and diffs before the agent says done.",
   "author": {
     "name": "mohamedzhioua",

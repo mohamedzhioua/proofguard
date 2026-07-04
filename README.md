@@ -129,7 +129,13 @@ commit time, and for any agent or human.
 proofguard scan-secrets --staged     # block secret VALUES + secret-shaped files (exit 1 blocks)
 proofguard check-diff --staged       # warn on formatter reflow, leftover debug code, oversized diffs
 proofguard check --range base...head # umbrella, for a PR range in CI
+proofguard check-deps --staged       # (opt-in) warn on added deps that don't exist on the registry
+proofguard check-docs --staged       # (opt-in) warn on removed public tokens still present in live docs
 ```
+
+`check-deps` (registry existence) and `check-docs` (stale-doc tokens) are opt-in —
+off in the umbrella by default (enable in `.proofguard.json`), and they run when
+invoked directly.
 
 Four surfaces, all **opt-in** and **fail-open** (a tool error never blocks your commit
 or build):
@@ -164,6 +170,7 @@ Results are published, per guard, in **[`docs/kill-test-report.md`](./docs/kill-
 | `clean-diff-guard` | 3 / 3 | ✅ | **SHIP** |
 | `evidence-before-done` | 3 / 3 | ✅ | **SHIP** |
 | `test-quality-guard` | 1 / 3 | ✅ | **CUT** |
+| `api-contract-guard` | 1 / 3 | ✅ | **CUT** |
 
 Run the harness yourself: `node scripts/kill-test.mjs <guard>` prints the exact
 baseline and guarded prompt packs for each fixture, ready to paste into a model session.
@@ -179,6 +186,12 @@ a modern weak model already mocks true boundaries and writes real assertions on 
 tasks. So it is **retired**, not parked, with the transcripts published
 ([`deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md`](./deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md)).
 That's the bar working as intended, on our own work — twice.
+
+We held the same line on a **second** candidate: `api-contract-guard` (block breaking
+API changes made in place) was fully built and kill-tested for 0.3.0, but a weak
+baseline already major-bumps and migrates callers when the consumers are visible, so it
+only cleared 1/3 — [cut, with transcripts](./deferred/api-contract-guard/kill-tests/RUN-2026-07-04-haiku.md).
+Two guards built and cut rather than shipped unproven. That's the whole point.
 
 ## Design
 

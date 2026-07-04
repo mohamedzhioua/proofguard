@@ -73,11 +73,11 @@ function initRepo() {
   return dir;
 }
 
-function runCli(cwd, args) {
+function runCli(cwd, args, extraEnv = {}) {
   // Scrub GITHUB_ACTIONS so the CLI's stdout stays pure JSON regardless of where
   // the test runs (CI sets GITHUB_ACTIONS=true, which would otherwise be a
   // presentation-mode signal). Keeps the harness hermetic.
-  const env = { ...GIT_ENV };
+  const env = { ...GIT_ENV, ...extraEnv };
   delete env.GITHUB_ACTIONS;
   const r = spawnSync('node', [BIN, ...args, '--json'], {
     cwd,
@@ -295,16 +295,31 @@ console.log('\ncheck-diff (warn-only by default, must NOT block):');
   }
 })();
 (function disabledCheckIsNotSilent() {
-  // MEDIUM-3: disabling a check must not block, but must NOT be silent.
+  // MEDIUM-3: disabling scan-secrets in the UMBRELLA must not block, but must
+  // NOT be silent. (A direct `scan-secrets` call is an explicit request and runs
+  // regardless of enabled — tested separately below.)
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', `const k = "${FAKE.aws}";\n`);
+    write(dir, '.proofguard.json', JSON.stringify({ checks: { 'scan-secrets': { enabled: false } } }));
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check', '--staged']);
+    const notBlocked = res.status === 0;
+    const noticed = /NOTICE[\s\S]*disabled/i.test(res.stderr);
+    record('disabled-in-umbrella → not blocking but announced (NOTICE)', notBlocked && noticed, `exit=${res.status} noticed=${noticed}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function directCheckIgnoresDisable() {
+  // A direct single-check invocation is explicit → runs even if disabled in config.
   const dir = initRepo();
   try {
     write(dir, 'a.js', `const k = "${FAKE.aws}";\n`);
     write(dir, '.proofguard.json', JSON.stringify({ checks: { 'scan-secrets': { enabled: false } } }));
     git(dir, ['add', '-A']);
     const res = runCli(dir, ['scan-secrets', '--staged']);
-    const notBlocked = res.status === 0;
-    const noticed = /NOTICE[\s\S]*disabled/i.test(res.stderr);
-    record('disabled check → not blocking but announced (NOTICE)', notBlocked && noticed, `exit=${res.status} noticed=${noticed}`);
+    record('direct check runs despite enabled:false (blocks)', res.status === 1 && blockedBy(res.json, 'aws-access-key-id'), `exit=${res.status}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -343,6 +358,95 @@ console.log('\nfail-open:');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 })();
+
+// ── check-docs (offline, git-grep) ──────────────────────────────────────────
+console.log('\ncheck-docs (opt-in, warn-only):');
+(function staleDocToken() {
+  const dir = initRepo();
+  try {
+    write(dir, 'cli.js', 'export function run(o){ return o["--out"]; }\n');
+    write(dir, 'README.md', '# Docs\nUse the `--out` flag to set output.\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    write(dir, 'cli.js', 'export function run(o){ return o["--dest"]; }\n'); // rename flag, docs untouched
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-docs', '--staged']);
+    record('removed --flag still in README → warn', res.status === 0 && hasRule(res.json, 'stale-doc-token'), `exit=${res.status} hit=${hasRule(res.json, 'stale-doc-token')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function docsInSyncNoFlag() {
+  const dir = initRepo();
+  try {
+    write(dir, 'cli.js', 'export function run(o){ return o["--out"]; }\n');
+    write(dir, 'README.md', '# Docs\nUse the `--out` flag.\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    write(dir, 'cli.js', 'export function run(o){ return o["--out"]; }\n// note added\n'); // no token removed
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-docs', '--staged']);
+    record('no token removed → no stale-doc finding', res.status === 0 && !hasRule(res.json, 'stale-doc-token'), `exit=${res.status}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+// ── check-deps (offline degrade path) ───────────────────────────────────────
+console.log('\ncheck-deps (opt-in, network; must fail-open offline):');
+(function depsOfflineDegrade() {
+  const dir = initRepo();
+  try {
+    write(dir, 'package.json', '{\n  "name": "x",\n  "dependencies": {}\n}\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    write(dir, 'package.json', '{\n  "name": "x",\n  "dependencies": {\n    "some-new-dep": "^1.0.0"\n  }\n}\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-deps', '--staged'], { PROOFGUARD_NPM_REGISTRY: 'http://127.0.0.1:9/' });
+    record('unreachable registry → degrade (no finding, exit 0)', res.status === 0 && res.json.findings.length === 0, `exit=${res.status} findings=${res.json?.findings.length}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+// ── check-deps registry logic (in-process, mock server; spawnSync would deadlock) ──
+async function registryUnitTests() {
+  const { createServer } = await import('node:http');
+  const { extractNewDeps, checkRegistry } = await import('../lib/deps.mjs');
+
+  // extractNewDeps parsing
+  const deps = extractNewDeps([
+    { file: 'package.json', line: 4, content: '    "left-pad": "^1.3.0",' },
+    { file: 'package.json', line: 5, content: '    "name": "my-app",' }, // not a dep (value not version-ish)
+    { file: 'requirements.txt', line: 1, content: 'requests==2.31.0' },
+    { file: 'src/x.js', line: 9, content: 'const k = "not a dep";' }, // non-manifest file
+  ]);
+  const names = deps.map((d) => `${d.ecosystem}:${d.name}`).sort();
+  record('extractNewDeps parses manifests only', JSON.stringify(names) === JSON.stringify(['npm:left-pad', 'pypi:requests']), names.join(','));
+
+  const startServer = (status) =>
+    new Promise((resolve) => {
+      const srv = createServer((req, res) => { res.statusCode = status; res.end('{}'); });
+      srv.listen(0, '127.0.0.1', () => resolve(srv));
+    });
+
+  const srv404 = await startServer(404);
+  process.env.PROOFGUARD_NPM_REGISTRY = `http://127.0.0.1:${srv404.address().port}/`;
+  const missing = await checkRegistry('whatever-pkg', 'npm', { timeoutMs: 3000 });
+  srv404.close();
+  record('checkRegistry 404 → missing', missing === 'missing', `got=${missing}`);
+
+  const srv200 = await startServer(200);
+  process.env.PROOFGUARD_NPM_REGISTRY = `http://127.0.0.1:${srv200.address().port}/`;
+  const exists = await checkRegistry('whatever-pkg', 'npm', { timeoutMs: 3000 });
+  srv200.close();
+  record('checkRegistry 200 → exists', exists === 'exists', `got=${exists}`);
+
+  process.env.PROOFGUARD_NPM_REGISTRY = 'http://127.0.0.1:9/';
+  const skip = await checkRegistry('whatever-pkg', 'npm', { timeoutMs: 2000 });
+  record('checkRegistry unreachable → skip (fail-open)', skip === 'skip', `got=${skip}`);
+  delete process.env.PROOFGUARD_NPM_REGISTRY;
+}
 
 // ── Claude Code hook wrapper ────────────────────────────────────────────────
 console.log('\nclaude code hook (opt-in, fail-open):');
@@ -386,6 +490,9 @@ function runHook(stdin, { enforce }) {
   const res = runHook('not json at all', { enforce: true });
   record('malformed hook input → fail-open allow', res.status === 0 && res.stdout.trim() === '', `exit=${res.status}`);
 })();
+
+console.log('\ncheck-deps registry logic (in-process mock):');
+await registryUnitTests();
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) {
