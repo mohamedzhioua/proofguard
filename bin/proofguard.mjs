@@ -1,0 +1,251 @@
+#!/usr/bin/env node
+// proofguard CLI — deterministic, zero-dependency enforcement of the
+// mechanizable half of proofguard's guards. No LLM, no API key, no network
+// (secret + diff checks). Fail-open by construction: an internal error in any
+// check skips that check with a warning and can never raise a blocking exit.
+//
+// Exit codes:
+//   0  pass (warnings may exist)
+//   1  block — at least one unwaived BLOCK-tier finding
+//   2  tool/usage error (bad flag, malformed config) — distinct so CI can tell
+//      "proofguard broke" apart from "proofguard found something"
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CHECK_RUNNERS } from '../lib/checks.mjs';
+import { loadConfig, checkSettings } from '../lib/config.mjs';
+import { isGitRepo } from '../lib/diff.mjs';
+import {
+  buildResult,
+  formatHuman,
+  formatJson,
+  emitGithubAnnotations,
+} from '../lib/output.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+function version() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  } catch {
+    return '0.0.0';
+  }
+}
+
+const GUARDS_FOR = {
+  'scan-secrets': ['no-secret-leak-guard'],
+  'check-diff': ['clean-diff-guard'],
+  check: ['no-secret-leak-guard', 'clean-diff-guard'],
+};
+
+const CHECKS_FOR = {
+  'scan-secrets': ['scan-secrets'],
+  'check-diff': ['check-diff'],
+  check: ['scan-secrets', 'check-diff'],
+};
+
+function printHelp() {
+  console.log(`proofguard ${version()} — deterministic guard enforcement (zero-dep, no API key)
+
+Usage:
+  proofguard <command> [source] [options]
+
+Commands:
+  scan-secrets     Block secret values / secret-shaped files in the change
+  check-diff       Warn on formatter reflow, leftover debug code, oversized diffs
+  check            Run all enabled checks and aggregate (the umbrella gate)
+  install-hook     Install a git pre-commit hook that runs proofguard
+  help, version
+
+Source (default: --staged):
+  --staged                 the staged diff (git diff --cached) — pre-commit surface
+  --working                working tree vs HEAD
+  --range <base>...<head>  a commit range (PR/CI); also --base <x> --head <y>
+  --files <a> <b> ...      explicit file paths (scans full content)
+
+Options:
+  --json         machine-readable output (secret values are redacted)
+  --quiet        show blocking findings only
+  --strict       treat skipped checks (e.g. no git) as errors (default: fail-open)
+  -h, --help     this help
+`);
+}
+
+function parseArgs(argv) {
+  const opts = {
+    source: { mode: 'staged' },
+    json: false,
+    quiet: false,
+    strict: process.env.PROOFGUARD_STRICT === '1',
+    files: [],
+  };
+  let base = null;
+  let head = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    switch (a) {
+      case '--staged': opts.source = { mode: 'staged' }; break;
+      case '--working': opts.source = { mode: 'working' }; break;
+      case '--range': {
+        const spec = argv[++i];
+        if (!spec) throw usageError('--range requires <base>...<head>');
+        const parts = spec.split(/\.\.\.?/);
+        opts.source = parts.length === 2
+          ? { mode: 'range', base: parts[0], head: parts[1] }
+          : { mode: 'range', base: spec, head: 'HEAD' };
+        break;
+      }
+      case '--base': base = argv[++i]; break;
+      case '--head': head = argv[++i]; break;
+      case '--files':
+        opts.source = { mode: 'files', files: [] };
+        while (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+          opts.source.files.push(argv[++i]);
+        }
+        break;
+      case '--json': opts.json = true; break;
+      case '--quiet': opts.quiet = true; break;
+      case '--strict': opts.strict = true; break;
+      case '-h':
+      case '--help': opts.help = true; break;
+      default:
+        if (a.startsWith('--')) throw usageError(`unknown option: ${a}`);
+        // bare positional after a command → treat as a file path
+        if (opts.source.mode !== 'files') opts.source = { mode: 'files', files: [] };
+        opts.source.files.push(a);
+    }
+  }
+  if (base || head) opts.source = { mode: 'range', base: base || 'HEAD', head: head || 'HEAD' };
+  return opts;
+}
+
+function usageError(msg) {
+  const e = new Error(msg);
+  e.isUsage = true;
+  return e;
+}
+
+function installHook(opts) {
+  const cwd = process.cwd();
+  if (!isGitRepo(cwd)) {
+    console.error('proofguard install-hook: not inside a git repository');
+    return 2;
+  }
+  const hookDir = path.join(cwd, '.git', 'hooks');
+  const hookPath = path.join(hookDir, 'pre-commit');
+  const binAbs = __filename.split(path.sep).join('/');
+  const cmd = opts.source.mode === 'files' ? 'check' : 'scan-secrets';
+  const script = `#!/bin/sh
+# proofguard pre-commit hook (installed by 'proofguard install-hook')
+# Blocks a commit when a secret value is staged. Fail-open: a proofguard tool
+# error (exit 2) never blocks your commit.
+if command -v proofguard >/dev/null 2>&1; then
+  proofguard ${cmd} --staged
+else
+  node "${binAbs}" ${cmd} --staged
+fi
+code=$?
+[ "$code" = "2" ] && exit 0
+exit $code
+`;
+  if (fs.existsSync(hookPath)) {
+    const existing = fs.readFileSync(hookPath, 'utf8');
+    if (!existing.includes('proofguard pre-commit hook')) {
+      console.error(
+        `proofguard install-hook: ${path.relative(cwd, hookPath)} already exists and is not a proofguard hook.\n` +
+        `Refusing to overwrite. Remove or merge it manually, then re-run.`
+      );
+      return 2;
+    }
+  }
+  fs.mkdirSync(hookDir, { recursive: true });
+  fs.writeFileSync(hookPath, script, { mode: 0o755 });
+  try { fs.chmodSync(hookPath, 0o755); } catch { /* windows */ }
+  console.log(`proofguard: installed pre-commit hook at ${path.relative(cwd, hookPath)}`);
+  return 0;
+}
+
+function runChecks(command, opts) {
+  const cwd = process.cwd();
+  const config = loadConfig(cwd);
+  const guardsRun = GUARDS_FOR[command];
+  const checks = CHECKS_FOR[command];
+  let findings = [];
+
+  for (const checkName of checks) {
+    const settings = checkSettings(checkName, config);
+    if (settings.enabled === false) continue;
+    try {
+      findings = findings.concat(CHECK_RUNNERS[checkName](opts.source, config, cwd));
+    } catch (err) {
+      // Fail-open: an internal check failure is a warning, never a block.
+      const msg = `proofguard: ${checkName} skipped (${err.message})`;
+      if (opts.strict) {
+        console.error(msg + ' [--strict]');
+        const e = new Error(msg);
+        e.exitCode = 2;
+        throw e;
+      }
+      console.error(msg);
+    }
+  }
+
+  const result = buildResult({ source: opts.source, guardsRun, findings });
+
+  if (opts.json) {
+    console.log(formatJson(result));
+  } else {
+    console.log(formatHuman(result, { quiet: opts.quiet }));
+  }
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const ann = emitGithubAnnotations(result);
+    if (ann) console.log(ann);
+  }
+  return result.exit;
+}
+
+function main() {
+  const [, , command, ...rest] = process.argv;
+
+  if (!command || command === 'help' || command === '--help' || command === '-h') {
+    printHelp();
+    return command ? 0 : 0;
+  }
+  if (command === 'version' || command === '--version' || command === '-v') {
+    console.log(version());
+    return 0;
+  }
+
+  let opts;
+  try {
+    opts = parseArgs(rest);
+  } catch (err) {
+    console.error(`proofguard: ${err.message}`);
+    return 2;
+  }
+  if (opts.help) { printHelp(); return 0; }
+
+  if (command === 'install-hook') return installHook(opts);
+
+  if (!GUARDS_FOR[command]) {
+    console.error(`proofguard: unknown command '${command}'. Try 'proofguard help'.`);
+    return 2;
+  }
+
+  try {
+    return runChecks(command, opts);
+  } catch (err) {
+    if (err.exitCode) return err.exitCode;
+    if (err.isConfigError) {
+      console.error(`proofguard: ${err.message}`);
+      return 2;
+    }
+    console.error(`proofguard: unexpected error — ${err.message}`);
+    return 2;
+  }
+}
+
+process.exit(main());

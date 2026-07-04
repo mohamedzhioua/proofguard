@@ -1,0 +1,26 @@
+{
+  "$comment": "proofguard Claude Code hooks. Registered automatically when the plugin is enabled, but INERT until you set PROOFGUARD_ENFORCE=1 in your environment. Fail-open: any error allows the action. See docs/blocking-mode.md.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/proofguard-hook.mjs\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/proofguard-hook.mjs\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,89 @@
+name: 'proofguard'
+description: >-
+  Deterministic, zero-dependency guard enforcement (secret scanning, diff
+  hygiene) via the proofguard CLI. No LLM, no API key, no network calls.
+author: 'mohamedzhioua'
+
+# Path math: this file lives at `.github/actions/proofguard/action.yml`, so
+# `github.action_path` (the directory containing this file) is
+# `<repo>/.github/actions/proofguard`. The repo root is three levels up from
+# there (proofguard -> actions -> .github -> root), so the CLI entrypoint is
+# `${{ github.action_path }}/../../../bin/proofguard.mjs`. Verified against
+# the real file layout, not assumed — see the task's own path-math check.
+
+inputs:
+  command:
+    description: >-
+      proofguard command to run: scan-secrets, check-diff, or check (the
+      umbrella command that runs both).
+    required: false
+    default: 'check'
+  range:
+    description: >-
+      Optional commit range to scan, e.g.
+      "${{ github.event.pull_request.base.sha }}...${{ github.sha }}".
+      When omitted, this action scans the PR's base...head range
+      automatically on pull_request events, and falls back to --working
+      (working tree vs HEAD) on every other event (push, workflow_dispatch,
+      etc.).
+    required: false
+    default: ''
+  args:
+    description: >-
+      Extra arguments passed through to the proofguard CLI verbatim (e.g.
+      "--json --strict").
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Run proofguard
+      shell: bash
+      env:
+        PG_COMMAND: ${{ inputs.command }}
+        PG_RANGE: ${{ inputs.range }}
+        PG_ARGS: ${{ inputs.args }}
+        PG_EVENT_NAME: ${{ github.event_name }}
+        PG_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PG_HEAD_SHA: ${{ github.sha }}
+        PG_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set +e
+
+        # Fail-open, mirroring the CLI/hook philosophy: any tool/usage-level
+        # problem (proofguard itself exiting 2, or the CLI not being found at
+        # all) is a warning, never a build failure. Only exit 1 (an unwaived
+        # block-tier finding) fails the step.
+        warn_fail_open() {
+          echo "::warning title=proofguard::$1 — fail-open, not blocking the build."
+          exit 0
+        }
+
+        cli="$PG_ACTION_PATH/../../../bin/proofguard.mjs"
+        if [ ! -f "$cli" ]; then
+          warn_fail_open "CLI not found at $cli (github.action_path=$PG_ACTION_PATH)"
+        fi
+
+        if [ -n "$PG_RANGE" ]; then
+          source_args="--range $PG_RANGE"
+        elif [ "$PG_EVENT_NAME" = "pull_request" ] && [ -n "$PG_PR_BASE_SHA" ]; then
+          source_args="--range ${PG_PR_BASE_SHA}...${PG_HEAD_SHA}"
+        else
+          source_args="--working"
+        fi
+
+        echo "proofguard: node \"$cli\" $PG_COMMAND $source_args $PG_ARGS"
+        node "$cli" $PG_COMMAND $source_args $PG_ARGS
+        code=$?
+
+        if [ "$code" = "2" ]; then
+          warn_fail_open "proofguard exited 2 (tool/usage error)"
+        fi
+
+        exit $code

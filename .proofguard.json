@@ -1,0 +1,18 @@
+{
+  "$comment": "proofguard's own config — dogfooding. The kill-test fixtures and the deferred guard hold deliberately fake secrets and demo code; the CLI's own output uses console.log legitimately.",
+  "checks": {
+    "scan-secrets": { "enabled": true, "block": true },
+    "check-diff": { "enabled": true, "block": false, "maxChangedLines": 600 }
+  },
+  "ignorePaths": [
+    "tests/kill-tests/**",
+    "deferred/**",
+    "examples/**",
+    "skills/no-secret-leak-guard/references/**"
+  ],
+  "allow": [
+    { "rule": "console-log", "path": "bin/**", "reason": "the CLI prints results to stdout" },
+    { "rule": "console-log", "path": "lib/**", "reason": "the CLI prints results to stdout" },
+    { "rule": "console-log", "path": "scripts/**", "reason": "tooling prints results to stdout" }
+  ]
+}
