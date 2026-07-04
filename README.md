@@ -43,7 +43,22 @@ clear that bar was cut — [and we show you why](#the-guard-we-cut).
     contains the injection — flag for a maintainer
 ```
 
-> _A GIF/asciinema of this will replace the transcript above before launch._
+> _A GIF/asciinema of the deterministic secret block (`examples/demo/secret-block.sh`,
+> rendered via `vhs examples/demo/secret-block.tape`) will replace the transcript above
+> before launch._
+
+That transcript is the *skill* refusing a prompt-injection. New in 0.2.0, the same block
+is also available **deterministically, with no LLM** — a secret staged for commit is
+rejected by a zero-dependency check:
+
+```text
+$ git commit -m "add aws client"
+  ✖ aws-client.js:2  aws-access-key-id — AWS access key ID detected in an added line (AKIA******** (20 chars, redacted))
+  proofguard:no-secret-leak-guard — FIX-REQUIRED · …
+# ↑ blocked. deterministically. the secret never reached a commit.
+```
+
+→ [Enforcement mode](#enforcement-mode-new-in-020) · [`docs/blocking-mode.md`](./docs/blocking-mode.md)
 
 ## Install
 
@@ -103,6 +118,33 @@ fixtures versus a no-guard baseline. Full walkthroughs live in
 | **`docs-drift-guard`** | Docs left stale after a public name, flag, command, or count changes | Rename a `--out` flag and the guard finds the four README/`--help`/example spots still saying `--out` |
 | **`clean-diff-guard`** | Out-of-scope edits, formatter sweeps, over-engineering, leftover debug/dead code | A one-line typo fix that reformatted 20 files is reverted back to the one line the task needed |
 
+## Enforcement mode (new in 0.2.0)
+
+The guards above are prompt-directed — a cooperating agent follows them. **Enforcement
+mode** adds a deterministic backstop: a zero-dependency `proofguard` CLI that runs the
+*checkable* parts with **no LLM and no API key**, so the same rules hold in CI, at
+commit time, and for any agent or human.
+
+```sh
+proofguard scan-secrets --staged     # block secret VALUES + secret-shaped files (exit 1 blocks)
+proofguard check-diff --staged       # warn on formatter reflow, leftover debug code, oversized diffs
+proofguard check --range base...head # umbrella, for a PR range in CI
+```
+
+Four surfaces, all **opt-in** and **fail-open** (a tool error never blocks your commit
+or build):
+
+- **CLI** — `npx proofguard check` or `node bin/proofguard.mjs …`, with `--json` for CI.
+- **GitHub Action** — `uses: mohamedzhioua/proofguard/.github/actions/proofguard@v0.2.0` (auto-scans the PR range, emits annotations).
+- **pre-commit** — `proofguard install-hook`, or the pre-commit framework (`id: proofguard-secrets`).
+- **Claude Code hooks** — PreToolUse blocks a secret before it's written/committed; Stop blocks a "done" turn with an unresolved finding. Registered on plugin install but **inert until you set `PROOFGUARD_ENFORCE=1`**.
+
+Configure and waive via `.proofguard.json` (a waiver needs a reason). Enforcement owns
+only the mechanizable half — secret *values*, diff reflow/size; the judgment half
+(injection intent, scope-vs-task, the done-claim) stays with the skills. It is **not** a
+git-history scanner: for that, reach for `gitleaks`/`ggshield`. Full guide:
+**[`docs/blocking-mode.md`](./docs/blocking-mode.md)**.
+
 ## How kill-testing works
 
 This is the part that makes proofguard different. A guard is only worth installing if it
@@ -130,10 +172,13 @@ It calls no APIs — proofguard never depends on a raw API key.
 ### The guard we cut
 
 `test-quality-guard` was fully built — SKILL, references, fixtures, the works. But on an
-un-cued kill-test, a capable baseline already wrote sound tests on 2 of 3 fixtures, so
-the guard could only demonstrably change behavior on 1 — below the bar. **We cut it**
-rather than ship a guard we couldn't prove. It lives in [`deferred/`](./deferred/) with a
-clear path to graduate. That's the bar working as intended, on our own work.
+un-cued kill-test, a capable weak baseline already wrote sound tests on 2 of 3 fixtures,
+so the guard could only demonstrably change behavior on 1 — below the bar. We re-cut the
+two fixtures to be harder and genuinely un-cued and **ran it again — 1/3 a second time**:
+a modern weak model already mocks true boundaries and writes real assertions on natural
+tasks. So it is **retired**, not parked, with the transcripts published
+([`deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md`](./deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md)).
+That's the bar working as intended, on our own work — twice.
 
 ## Design
 
@@ -168,6 +213,7 @@ Node 18+ only for the optional local tooling (`validate`, `kill-test`).
 | Validation | Advisory | Kill-tested vs. a baseline; results published, and guards that fail the bar are cut |
 | Composition | Standalone skills | Shared footer + aggregation + noise policy |
 | Distribution | skills.sh CLI | Claude Code plugin + skills.sh CLI + manual copy |
+| Enforcement | Advisory only | Deterministic CLI + GitHub Action + pre-commit + Claude Code hooks (zero-dep, no LLM, no API key) |
 
 Prior art worth knowing, with a genuinely different focus: `amElnagdy/guard-skills`
 popularized the "guard skill" format; `trailofbits/skills` for deep security audits.
@@ -178,9 +224,12 @@ popularized the "guard skill" format; `trailofbits/skills` for deep security aud
 situation it names (about to commit, about to claim done, adding a dependency), not on
 every message. If one over-fires, that's a bug we measure against the clean control.
 
-**Is this a blocking hook?** No. Guards are prompt-directed skills the agent follows.
-They're portable across agents and require no runtime, hook, or daemon. (A blocking/CI
-mode is on the roadmap.)
+**Is this a blocking hook?** Now, optionally, yes. The guard *skills* stay
+prompt-directed and portable. New in 0.2.0, a zero-dependency **enforcement CLI**
+(`proofguard`) turns the checkable parts into deterministic gates — a git pre-commit
+hook, a GitHub Action, and opt-in Claude Code PreToolUse/Stop hooks — with no LLM and
+no API key. It's fail-open and stays off until you wire it in. See
+[`docs/blocking-mode.md`](./docs/blocking-mode.md).
 
 **Which agents work?** Anything that supports the [skills.sh](https://skills.sh)
 standard — Claude Code, Codex, Cursor, OpenCode, and more.

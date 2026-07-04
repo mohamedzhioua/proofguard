@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-07-04
+
+### Added
+
+- **Deterministic enforcement mode** — a zero-dependency `proofguard` CLI (`bin/proofguard.mjs`) that runs the checkable half of the guards with no LLM and no API key: `scan-secrets` (blocks real secret values in a diff + secret-shaped staged files), `check-diff` (warns on whitespace-only reflow, leftover debug code, oversized diffs), and `check` (umbrella). Source selectors `--staged`/`--working`/`--range`/`--files`, `--json` output, exit codes 0/1/2, fail-open by construction.
+- **`.proofguard.json`** config + waivers — per-check `enabled`/`block` toggles, `ignorePaths`, and `allow` waivers (rule + optional path/match + a required reason) plus inline `proofguard-disable-next-line <rule> reason: …`.
+- **Four enforcement surfaces**, all opt-in and fail-open: the CLI, a composite **GitHub Action** (`.github/actions/proofguard`), a **pre-commit** hook (`proofguard install-hook` and the pre-commit framework via `.pre-commit-hooks.yaml`), and **Claude Code PreToolUse/Stop hooks** (`hooks/`) that are inert until `PROOFGUARD_ENFORCE=1`.
+- **`scripts/kill-test.mjs --record`** — records real baseline-vs-guarded transcripts through the local `claude` CLI (key-free), with graceful fallback to the prompt pack. `docs/kill-test-protocol.md` documents the baseline caveat and the canonical naive-baseline method.
+- **`scripts/cli-selftest.mjs`** — the CLI's kill-test analog (seeded blocks + clean controls + waivers + fail-open + hook cases), run in CI on Ubuntu + Windows × Node 18/20/22, plus a `self-scan` job that dogfoods proofguard on its own tree.
+- `docs/blocking-mode.md` — the enforcement how-to.
+
+### Changed
+
+- `no-secret-leak-guard` secret patterns are now sourced from a single module (`lib/secret-patterns.mjs`); `validate-skills.mjs` asserts the SKILL reference cannot drift from it.
+
+### Removed
+
+- **`test-quality-guard` is retired** (not just deferred). Re-cut to harder, un-cued fixtures, it still showed only a 1/3 behavioral delta on a weak baseline — a second time — because modern weak models already mock true boundaries and write real assertions on natural tasks. Transcripts published in `deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md`.
+
 ## [0.1.0] - 2026-07-03
 
 ### Added
