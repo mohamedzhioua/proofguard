@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { VENDOR_PREFIX_SIGNATURES } from '../lib/secret-patterns.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -224,6 +225,32 @@ if (packageJsonRaw !== null && pluginJsonRaw !== null) {
     }
   } catch (err) {
     fail(`failed to parse package.json or .claude-plugin/plugin.json: ${err.message}`);
+  }
+}
+
+// --- Self-consistency: the CLI's secret patterns are the source of truth -----
+// The no-secret-leak-guard reference prose and the CLI (lib/secret-patterns.mjs)
+// describe the same vendor prefixes. Assert the reference lists every prefix the
+// CLI enforces, so proofguard doesn't fall into docs-drift-guard's own failure
+// mode (the same facts in two places, silently drifting apart).
+
+const secretRefPath = path.join(
+  ROOT,
+  'skills',
+  'no-secret-leak-guard',
+  'references',
+  'secret-patterns.md'
+);
+const secretRef = readFileIfExists(secretRefPath);
+if (secretRef === null) {
+  fail(`missing ${path.relative(ROOT, secretRefPath)} (source of truth for scan-secrets)`);
+} else {
+  for (const prefix of VENDOR_PREFIX_SIGNATURES) {
+    if (!secretRef.includes(prefix)) {
+      fail(
+        `lib/secret-patterns.mjs enforces vendor prefix '${prefix}' but ${path.relative(ROOT, secretRefPath)} does not mention it — the SKILL reference has drifted from the CLI`
+      );
+    }
   }
 }
 

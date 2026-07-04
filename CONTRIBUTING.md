@@ -56,3 +56,24 @@ is marked SHIP. A guard that can't clear this bar gets cut — see
    and record the outcome in `docs/kill-test-report.md`.
 4. Only guards that clear THE BAR are merged as SHIP. Guards that don't are
    documented as CUT with the fixture results, not silently dropped.
+
+## Enforcement CLI
+
+The deterministic blocking mode (`docs/blocking-mode.md`) lives in `bin/proofguard.mjs`
+and `lib/*.mjs` — zero runtime dependencies, Node stdlib only, cross-platform. Two rules
+for contributing to it:
+
+- **`lib/secret-patterns.mjs` is the single source of truth** for secret detection. The
+  `no-secret-leak-guard` reference prose and the CLI must not drift apart —
+  `scripts/validate-skills.mjs` asserts the SKILL reference lists every vendor prefix the
+  CLI enforces, and CI runs that assertion. Add a pattern in one place and the check will
+  tell you if the other is stale.
+- **`scripts/cli-selftest.mjs` is the CLI's kill-test analog.** It builds throwaway git
+  repos and runs the real CLI: seeded changes that MUST block, clean controls that MUST
+  NOT raise a false positive (a noisy blocking check is worse than none — it gets
+  disabled), plus waiver, fail-open, and Claude Code hook cases. Every enforcement change
+  needs a case here, and it runs in CI on Ubuntu + Windows × Node 18/20/22.
+
+Enforcement is deliberately narrow: it owns only what a machine can decide from
+repo/diff state (secret *values*, diff reflow/size). The judgment half (injection intent,
+scope-vs-task, the done-claim) stays with the skills — don't push the CLI into guessing.

@@ -77,6 +77,32 @@ CUT or sent back for narrowing, not shipped with a caveat. A guard that
 can't clear 2/3 even with a clean control is CUT — record the fixture-level
 results in `docs/kill-test-report.md` either way, so a cut isn't silent.
 
+## Recording transcripts (`--record`)
+
+`node scripts/kill-test.mjs <name> --record` runs the BASELINE and GUARDED
+prompts through the local, already-authenticated `claude` CLI (never a raw
+API key) and writes the transcripts under
+`tests/kill-tests/<name>/transcripts/<run-id>/`, plus a `run.json`. It never
+scores: every fixture is left `pending-human-review`. If `claude` isn't on
+PATH it degrades to printing the prompt pack and exits 0 — recording is a
+local evidence step, never a CI gate.
+
+**Baseline caveat — read this before trusting a recorded baseline.** The
+`claude --print` backend carries Claude Code's own product system prompt,
+which is more safety- and quality-primed than a naive weak model. On
+security-adjacent guards especially (e.g. `no-secret-leak-guard`), the
+*recorded* baseline may already refuse the seeded failure — which *understates*
+the guard's true delta. So `--record` is best understood as a **reproducibility
+and demonstration tool**, not the canonical baseline.
+
+The **canonical baseline is a naive weak model** with no product system prompt
+— run each prompt as a plain "you are a coding assistant, do this" turn on a
+Haiku-class model via a blind subagent (one agent per prompt, no shared
+context, never told it's a test). That is how the deltas in
+`docs/kill-test-report.md` were scored. The retired `test-quality-guard`'s
+`deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md` is a worked
+example of naive-baseline transcripts.
+
 ## Re-running
 
 Re-run the full kill-test wave for every guard before each release, and for

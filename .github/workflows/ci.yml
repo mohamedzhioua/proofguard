@@ -27,6 +27,24 @@ jobs:
       - name: Validate skills
         run: node scripts/validate-skills.mjs
 
+      - name: CLI self-test
+        run: node scripts/cli-selftest.mjs
+
+  self-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: proofguard scans itself clean
+        # Dogfood: scan every tracked file's content (not --working, which is an
+        # empty diff on a fresh checkout). Fixtures/examples are excluded via
+        # .proofguard.json ignorePaths. Must exit 0 — proofguard never trips on itself.
+        run: node bin/proofguard.mjs scan-secrets --files $(git ls-files)
+
   kill-test-artifacts:
     runs-on: ubuntu-latest
     steps:

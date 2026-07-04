@@ -1,7 +1,7 @@
 {
   "name": "proofguard",
-  "version": "0.1.0",
-  "description": "Kill-tested guard skills for AI coding agents — quality gates that catch AI failure modes before the agent says done.",
+  "version": "0.2.0",
+  "description": "Kill-tested guard skills for AI coding agents — quality gates that catch AI failure modes before the agent says done, with deterministic zero-dep CLI/CI enforcement.",
   "license": "MIT",
   "author": "mohamedzhioua <mohamed.zhioua@astrolab-agency.com>",
   "repository": {
@@ -9,12 +9,27 @@
     "url": "git+https://github.com/mohamedzhioua/proofguard.git"
   },
   "type": "module",
+  "bin": {
+    "proofguard": "bin/proofguard.mjs"
+  },
   "engines": {
     "node": ">=18"
   },
+  "files": [
+    "bin",
+    "lib",
+    "skills",
+    "scripts",
+    "skills.sh.json",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "validate": "node scripts/validate-skills.mjs",
-    "kill-test": "node scripts/kill-test.mjs"
+    "kill-test": "node scripts/kill-test.mjs",
+    "selftest": "node scripts/cli-selftest.mjs",
+    "check": "node bin/proofguard.mjs check --working",
+    "test": "node scripts/validate-skills.mjs && node scripts/cli-selftest.mjs"
   },
   "dependencies": {},
   "devDependencies": {}

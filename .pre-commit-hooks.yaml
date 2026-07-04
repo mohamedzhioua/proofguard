@@ -1,0 +1,24 @@
+# proofguard pre-commit-framework hook manifest.
+# https://pre-commit.com/#creating-new-hooks
+#
+# language: node (not `system` or `script`): a consumer references this repo
+# as `repo: https://github.com/mohamedzhioua/proofguard`, so `entry` must
+# resolve inside pre-commit's isolated hook environment, not the consumer's
+# working tree.
+#   - `system` runs `entry` literally against the consumer's cwd/PATH — a
+#     relative path like `bin/proofguard.mjs` would not exist there.
+#   - `node` has pre-commit `npm pack` + `npm install -g` this repo (from
+#     package.json's zero-dependency `bin` field) into an isolated env, then
+#     runs the resulting `proofguard` executable from PATH. No registry
+#     network calls (zero runtime deps; the install is from a local tarball),
+#     and npm's bin-linking fixes executable permissions itself, so this
+#     doesn't depend on the git executable bit being set on bin/proofguard.mjs.
+- id: proofguard-secrets
+  name: proofguard secret scan
+  description: >-
+    Blocks a commit when a secret value or secret-shaped file is staged.
+    Deterministic, zero-dependency, no network, no API key.
+  entry: proofguard scan-secrets --staged
+  language: node
+  pass_filenames: false
+  always_run: false
