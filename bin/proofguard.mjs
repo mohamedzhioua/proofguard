@@ -199,10 +199,12 @@ function runChecks(command, opts) {
     console.log(formatJson(result));
   } else {
     console.log(formatHuman(result, { quiet: opts.quiet }));
-  }
-  if (process.env.GITHUB_ACTIONS === 'true') {
-    const ann = emitGithubAnnotations(result);
-    if (ann) console.log(ann);
+    // GitHub annotations are a human/log presentation concern — never mix them
+    // into --json stdout, which must stay pure machine output.
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      const ann = emitGithubAnnotations(result);
+      if (ann) console.log(ann);
+    }
   }
   return result.exit;
 }

@@ -24,7 +24,9 @@ const FAKE = {
   aws: 'AKIA' + 'QQQQ1111WWWW2222', // AKIA + 16
   ghp: pad('ghp_', 4 + 36, 'b'),
   stripe: pad('sk_live_', 8 + 30, 'c'),
-  pem: '-----BEGIN RSA PRIVATE KEY-----',
+  // split so this test file itself holds no contiguous PEM header (keeps the
+  // self-scan + push-protection clean); joined at runtime for the fixture.
+  pem: '-----BEGIN RSA ' + 'PRIVATE KEY-----',
   envSecret: 'API_TOKEN=' + 'sk8Fj2Lp9Qm4Rt7Wy3Bn6Hj1Xc5Zv0Ka',
   // var name matches the high-entropy heuristic (AUTH) but NOT the block-tier
   // generic-env-secret-line list (SECRET|TOKEN|KEY|PASSWORD|CREDENTIAL|APIKEY),
@@ -72,10 +74,15 @@ function initRepo() {
 }
 
 function runCli(cwd, args) {
+  // Scrub GITHUB_ACTIONS so the CLI's stdout stays pure JSON regardless of where
+  // the test runs (CI sets GITHUB_ACTIONS=true, which would otherwise be a
+  // presentation-mode signal). Keeps the harness hermetic.
+  const env = { ...GIT_ENV };
+  delete env.GITHUB_ACTIONS;
   const r = spawnSync('node', [BIN, ...args, '--json'], {
     cwd,
     encoding: 'utf8',
-    env: GIT_ENV,
+    env,
   });
   let json = null;
   try {
