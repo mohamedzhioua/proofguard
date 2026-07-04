@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test Quality Guard"
+  short_description: "Kill tests that assert nothing or lock in bugs"
+  default_prompt: "Use $test-quality-guard after writing or changing tests to catch assertion-free tests, mocked units under test, and bug-locking assertions."

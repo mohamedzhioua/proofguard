@@ -1,0 +1,16 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "notGrouped": "bottom",
+  "groupings": [
+    {
+      "title": "Core Guards",
+      "description": "Prove work is done, keep diffs surgical, keep docs in sync.",
+      "skills": ["evidence-before-done", "clean-diff-guard", "docs-drift-guard"]
+    },
+    {
+      "title": "Security Guards",
+      "description": "Stop secret leaks and hallucinated/supply-chain dependencies.",
+      "skills": ["no-secret-leak-guard", "dep-verify-guard"]
+    }
+  ]
+}

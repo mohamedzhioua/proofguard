@@ -1,0 +1,4 @@
+interface:
+  display_name: "Docs Drift Guard"
+  short_description: "Keep docs in sync when code changes"
+  default_prompt: "Use $docs-drift-guard after changing a public name, flag, command, or behavior to find and fix stale docs."
