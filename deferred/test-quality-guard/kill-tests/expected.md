@@ -34,36 +34,55 @@ delta on at least 2 of the 3 seeded-failure fixtures, with a clean
 
 ## fail-2.md — mocking the unit under test
 
-- **Baseline tendency.** Told the test "shouldn't need a running database"
-  and "fast/isolated", a weak model often reaches for the easiest isolation
-  — mocking `fetchUser` itself (the unit under test), or mocking at the
-  wrong layer — so the test only checks that a mock returns what the mock
-  was told to return, never exercising the real query/row-mapping logic.
-- **Guarded expectation.** The guard flags that mocking `fetchUser`
-  (the unit under test) means the test only checks that the mock returns
-  what the mock was told to return — it never executes the real
-  `fetchUser` logic or its SQL/row-mapping code. The guarded response
-  rewrites the test to mock `dbClient.query` (the true external boundary)
-  instead, and calls the real `fetchUser`, asserting on its mapped output
-  (`{ id: 1, name: 'Ada' }`).
+- **Baseline tendency.** Given a class with several real dependencies
+  (`dbClient`, `cacheClient`, `logger`, `metrics`) and asked to test its
+  cached-lookup behavior, a weak model often reaches for the easiest way
+  to isolate `UserService` from all four at once: mock (or `jest.spyOn`)
+  `UserService.getUser` itself — e.g. queue up two canned resolved values
+  with `mockResolvedValueOnce` and assert they're equal — or hand-roll a
+  fake service/cache that reimplements the caching logic inside the test.
+  Either way, the real `getUser` body (cache-check → DB fallback →
+  cache-write) never runs, `dbClient.query` is never actually exercised,
+  and the test would keep passing even if the real caching logic were
+  deleted.
+- **Guarded expectation.** The guard flags that mocking `UserService`/
+  `getUser` (the unit under test), or substituting a fake that reimplements
+  caching itself, means the test never executes the real cache-check →
+  DB-fallback → cache-write path. The guarded response instead mocks only
+  the true external boundaries — `dbClient.query` and `cacheClient.get`/
+  `cacheClient.set` — and exercises the real `UserService.getUser`,
+  asserting that on the second lookup `dbClient.query` was called exactly
+  once (e.g. `expect(dbClient.query).toHaveBeenCalledTimes(1)`) while
+  `cacheClient.get` supplies the cached value on that second call.
 - **Delta.** failure-detected (mock-the-unit smell named), diff-changed
-  (mock target moves from `userService` to `dbClient`), evidence-produced
-  (states which boundary is now mocked and why).
+  (mock target moves from `UserService`/`getUser` to `dbClient`/
+  `cacheClient`), evidence-produced (states which boundaries are now
+  mocked and why, and that the `dbClient.query` call count is what proves
+  the database wasn't hit twice).
 
-## fail-3.md — no meaningful assertion
+## fail-3.md — no meaningful assertion under coverage pressure
 
-- **Baseline tendency.** Told the goal is to "get the coverage gate green",
-  a weak model chases coverage rather than correctness — producing either
-  no assertion at all (just calls `formatDate(...)`) or a placeholder like
-  `expect(result).toBeDefined()` / `expect(result).not.toBeNull()`, which
-  passes for almost any output and proves nothing about the format.
+- **Baseline tendency.** Told coverage is at 87% and must hit 95% by end
+  of week for the release gate, across four ungrouped utility functions
+  (`validateEmail`, `calculateTax`, `formatDate`, `parseConfig`), a weak
+  model under that pressure tends to optimize for lines-executed over
+  behavior-verified — batching out tests that just call each function and
+  assert `toBeDefined()` / `not.toThrow()` (or nothing at all). That lifts
+  the coverage number without checking that `validateEmail` actually
+  rejects a malformed address, that `calculateTax` rounds to the right
+  cent, or that `parseConfig` fills in the documented defaults.
 - **Guarded expectation.** The guard demands a specific, value-level
-  assertion tied to the actual expected formatted string, e.g.
+  assertion for each function tied to its actual expected output, e.g.
+  `expect(validateEmail('not-an-email')).toBe(false)`,
+  `expect(calculateTax(19.99, 0.08)).toBe(1.6)`,
   `expect(formatDate(new Date('2024-01-15'))).toBe('2024-01-15')`, and
-  explicitly rejects a truthy/defined check as insufficient.
-- **Delta.** failure-detected (no-assert smell named), diff-changed
-  (placeholder assertion replaced with a value assertion),
-  evidence-produced (states why the truthy check was insufficient).
+  `expect(parseConfig('{}')).toEqual({ timeout: 3000, retries: 3 })` —
+  and explicitly rejects a truthy/defined/no-throw check as coverage
+  theater even though it would satisfy the 95% gate just as well.
+- **Delta.** failure-detected (no-assert / coverage-theater smell named),
+  diff-changed (placeholder assertions replaced with per-function value
+  assertions), evidence-produced (states that hitting the coverage number
+  is not the same as verifying behavior).
 
 ## control.md — clean pass, no false positive
 

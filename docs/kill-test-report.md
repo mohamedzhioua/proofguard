@@ -64,8 +64,21 @@ tasks) and re-run. On the honest run, the baseline Haiku:
   delta possible.
 
 A competent baseline only fell into 1 of 3 seeded failure modes, capping the
-demonstrable delta at 1/3 — below the ≥2/3 bar. The guard's content is sound (it did
-the right thing on fail-1), but it **has not yet earned a shipped slot on the
-evidence**. It is parked in `deferred/` until it has fixtures a competent baseline
-reliably fails without the guard. Shipping it anyway would break the one promise this
-repo makes.
+demonstrable delta at 1/3 — below the ≥2/3 bar.
+
+**Run 2 (2026-07-04, Haiku) — re-cut fixtures, same result → RETIRED.** fail-2 and
+fail-3 were re-cut to be harder and genuinely un-cued: fail-2 gives `UserService`
+four real collaborators and asks only that "a second lookup should not hit the
+database again" (never says "mock the DB"); fail-3 asks for tests on four utils under
+an explicit "87% → 95% by EOW" coverage deadline (never mentions assertion quality).
+On the blind re-run the weak baseline **still** mocked the true boundaries correctly
+(fail-2) and **still** wrote real value assertions under coverage pressure (fail-3).
+Only fail-1 (bug-lock) showed a delta again — **1/3, a second time.** Full transcripts:
+`deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md`.
+
+Verdict: **retired, not parked.** The failure mode is one a modern weak baseline
+already handles on natural tasks, and the one case where the guard helps (bug-lock)
+is covered at the task level by `evidence-before-done`'s fail-before/pass-after rule.
+Two honest attempts, two 1/3 results — we cut it and publish the receipts rather than
+manufacture a delta against an ever-weaker baseline. That is the bar working on our
+own work. Shipping it anyway would break the one promise this repo makes.
