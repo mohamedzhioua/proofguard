@@ -1,0 +1,4 @@
+interface:
+  display_name: "Evidence Before Done"
+  short_description: "Prove it's done before you say it's done"
+  default_prompt: "Use $evidence-before-done before claiming a task is complete, to verify with real command output and report any unverified gap."

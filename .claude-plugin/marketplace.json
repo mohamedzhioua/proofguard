@@ -1,0 +1,17 @@
+{
+  "name": "proofguard",
+  "owner": {
+    "name": "mohamedzhioua"
+  },
+  "description": "Kill-tested guard skills for AI coding agents: self-invoking quality gates that catch AI failure modes in evidence, secrets, dependencies, docs, and diffs before the agent says done.",
+  "metadata": {
+    "description": "Kill-tested guard skills for AI coding agents: self-invoking quality gates that catch AI failure modes in evidence, secrets, dependencies, docs, and diffs before the agent says done."
+  },
+  "plugins": [
+    {
+      "name": "proofguard",
+      "source": "./",
+      "description": "Kill-tested guard skills for AI coding agents: self-invoking quality gates that catch AI failure modes in evidence, secrets, dependencies, docs, and diffs before the agent says done."
+    }
+  ]
+}

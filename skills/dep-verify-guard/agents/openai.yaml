@@ -1,0 +1,4 @@
+interface:
+  display_name: "Dependency Verify Guard"
+  short_description: "Block hallucinated & typosquatted packages"
+  default_prompt: "Use $dep-verify-guard before adding any dependency to verify it exists, isn't a typosquat, and is actually needed."

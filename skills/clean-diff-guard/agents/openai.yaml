@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clean Diff Guard"
+  short_description: "Keep diffs surgical, scoped, and noise-free"
+  default_prompt: "Use $clean-diff-guard before committing to revert out-of-scope edits, strip debug/dead code, and stop over-engineering."
