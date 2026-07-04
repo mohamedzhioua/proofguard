@@ -154,6 +154,9 @@ stagedCase('stripe live key', 'src/pay.js', `const s = "${FAKE.stripe}";\n`, { r
 stagedCase('PEM private key', 'src/key.txt', `${FAKE.pem}\nMIIabc...\n`, { rule: 'pem-private-key' });
 stagedCase('generic .env secret line', 'src/config.js', `${FAKE.envSecret}\n`, { rule: 'generic-env-secret-line', raw: FAKE.envSecret.split('=')[1] });
 stagedCase('secret-shaped file (.env)', '.env', `DB_PASSWORD=${pad('p', 24, 'p')}\n`, { rule: 'secret-shaped-file' });
+// Regression: an added line whose CONTENT starts with "++ " renders as "+++ …"
+// in a -U0 diff and once got misparsed as a header (silent secret miss).
+stagedCase('added line starting with "++ " is still scanned', 'notes.md', `++ leak here ${FAKE.aws} end\n`, { rule: 'aws-access-key-id', raw: FAKE.aws });
 
 console.log('\nscan-secrets — heuristics (warn, must NOT block):');
 stagedCase('high-entropy assignment is warn only', 'src/db.js', `${FAKE.highEntropy}\n`, { rule: 'generic-high-entropy', expectBlock: false });
@@ -257,7 +260,51 @@ console.log('\ncheck-diff (warn-only by default, must NOT block):');
     const res = runCli(dir, ['check-diff', '--staged']);
     const hit = hasRule(res.json, 'console-log');
     const noLeak = !res.stdout.includes(FAKE.aws);
-    record('check-diff snippet redacts embedded secret', hit && noLeak, `hit=${hit} noLeak=${noLeak}`);
+    record('check-diff snippet redacts vendor secret', hit && noLeak, `hit=${hit} noLeak=${noLeak}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function debugSnippetGenericRedacted() {
+  // Regression: the snippet must also redact GENERIC-env values, not just vendor
+  // tokens (a console.log of DB_PASSWORD=... once leaked the raw value to JSON+CI).
+  const dir = initRepo();
+  try {
+    const raw = 'Sup3rS3cr3tValue_abcdef123456';
+    write(dir, 'a.js', `function f(){ console.log("DB_PASSWORD=${raw}"); }\n`);
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-diff', '--staged']);
+    const hit = hasRule(res.json, 'console-log');
+    const noLeak = !res.stdout.includes(raw);
+    record('check-diff snippet redacts generic-env secret', hit && noLeak, `hit=${hit} noLeak=${noLeak}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function debugSnippetHighEntropyRedacted() {
+  const dir = initRepo();
+  try {
+    const raw = 'aZ3xQ9mK2pL7wR4tY8uB6nH1jF5eW0';
+    write(dir, 'a.js', `const sessionAuth = "${raw}"; console.log(sessionAuth);\n`);
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-diff', '--staged']);
+    const noLeak = !res.stdout.includes(raw);
+    record('check-diff snippet redacts high-entropy secret', noLeak, `noLeak=${noLeak}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function disabledCheckIsNotSilent() {
+  // MEDIUM-3: disabling a check must not block, but must NOT be silent.
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', `const k = "${FAKE.aws}";\n`);
+    write(dir, '.proofguard.json', JSON.stringify({ checks: { 'scan-secrets': { enabled: false } } }));
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['scan-secrets', '--staged']);
+    const notBlocked = res.status === 0;
+    const noticed = /NOTICE[\s\S]*disabled/i.test(res.stderr);
+    record('disabled check → not blocking but announced (NOTICE)', notBlocked && noticed, `exit=${res.status} noticed=${noticed}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

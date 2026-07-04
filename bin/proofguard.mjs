@@ -177,7 +177,16 @@ function runChecks(command, opts) {
 
   for (const checkName of checks) {
     const settings = checkSettings(checkName, config);
-    if (settings.enabled === false) continue;
+    if (settings.enabled === false) {
+      // Never let "the scanner was turned off" be invisible. `.proofguard.json`
+      // is trusted config — for a CI gate on untrusted PRs, load it from a
+      // trusted ref / branch-protect it (see docs/blocking-mode.md).
+      console.error(`proofguard: NOTICE — check '${checkName}' is disabled by .proofguard.json`);
+      continue;
+    }
+    if (checkName === 'scan-secrets' && settings.block === false) {
+      console.error(`proofguard: NOTICE — check 'scan-secrets' is set to warn-only (block:false) in .proofguard.json`);
+    }
     try {
       findings = findings.concat(CHECK_RUNNERS[checkName](opts.source, config, cwd));
     } catch (err) {

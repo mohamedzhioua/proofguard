@@ -159,6 +159,20 @@ Any error in the hook allows the action (fail-open). To enable:
 { "env": { "PROOFGUARD_ENFORCE": "1" } }
 ```
 
+## Trust model (`.proofguard.json`)
+
+Config lives in the repo being scanned. That's ideal for a team gating its own
+work, but note the implication for **CI gating untrusted contributions**: a PR
+author edits `.proofguard.json` too, so they could set `"enabled": false`,
+`"block": false`, or add a broad `allow` waiver on their own branch to weaken the
+gate. proofguard makes this **visible** — disabling or downgrading a check prints a
+`NOTICE` to stderr (captured in CI logs), and waived findings are shown as
+`WAIVED(reason)` — so "someone turned the scanner off" is never silent. But
+visibility isn't prevention. If you gate untrusted PRs, load config from a trusted
+ref (e.g. run the Action from the base branch's config) or branch-protect
+`.proofguard.json`. Inline `proofguard-disable-next-line` waivers carry the same
+caveat: they require a reason and are shown in output, but a PR author can add one.
+
 ## What this is not
 
 It is not SAST, not a git-history secret scanner, and not a sandbox around a hostile

@@ -17,6 +17,7 @@
 // Zero dependencies: Node stdlib + the local lib/ + bin/.
 
 import { spawnSync } from 'node:child_process';
+import { writeSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanLine, matchSecretFilename } from '../lib/secret-patterns.mjs';
@@ -28,22 +29,31 @@ function allow() {
   process.exit(0);
 }
 
-function denyPreToolUse(reason) {
-  process.stdout.write(
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: reason,
-      },
-    })
-  );
+// Write the decision SYNCHRONOUSLY to fd 1 before exiting. process.stdout.write
+// + process.exit can truncate un-drained pipe output (notably on Windows); a
+// truncated deny JSON would make Claude Code fail open and silently allow the
+// action. writeSync guarantees the bytes are out first.
+function emitAndExit(obj) {
+  try {
+    writeSync(1, JSON.stringify(obj));
+  } catch {
+    /* nothing we can safely do; fall through to exit */
+  }
   process.exit(0);
 }
 
+function denyPreToolUse(reason) {
+  emitAndExit({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: reason,
+    },
+  });
+}
+
 function blockStop(reason) {
-  process.stdout.write(JSON.stringify({ decision: 'block', reason }));
-  process.exit(0);
+  emitAndExit({ decision: 'block', reason });
 }
 
 async function readAllStdin() {
@@ -63,7 +73,13 @@ function blockTierSecretsIn(text) {
 }
 
 function runCliScan(args, cwd) {
-  const r = spawnSync('node', [BIN, ...args, '--json'], { cwd, encoding: 'utf8' });
+  // 32MB so a large staged diff's JSON isn't truncated (which would make the
+  // scan return status=null and the hook fail open on a big multi-secret diff).
+  const r = spawnSync('node', [BIN, ...args, '--json'], {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+  });
   let json = null;
   try {
     json = JSON.parse(r.stdout);
