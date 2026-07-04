@@ -1,0 +1,4 @@
+interface:
+  display_name: "API Contract Guard"
+  short_description: "Block breaking API/contract changes made in place"
+  default_prompt: "Use $api-contract-guard before changing an endpoint, event schema, or exported function signature that already has consumers."

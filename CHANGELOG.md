@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-07-04
+
+### Added
+
+- **`check-deps`** (guard: `dep-verify-guard`) — deterministic existence check for dependencies added in a change. Verifies each new npm/PyPI/crates package against the real public registry via keyless `fetch` (no API key); a 404 is a WARN (`dep-nonexistent`). Network is optional — any failure/timeout degrades to skip (fail-open). Registry base URLs are env-overridable (`PROOFGUARD_NPM_REGISTRY`, `PROOFGUARD_PYPI_REGISTRY`, `PROOFGUARD_CRATES_REGISTRY`) for private mirrors.
+- **`check-docs`** (guard: `docs-drift-guard`) — deterministic drift signal: a public token removed in the change (a `--flag` or an `UNDERSCORED_CONST`/env var) that still appears in a live doc (`README*`, `docs/`, `examples/`, `*.md`), excluding changed files and historical records (CHANGELOG, ADRs). WARN (`stale-doc-token`).
+- Both new checks are **opt-in**: off by default in the umbrella `check` (enable via `.proofguard.json`); a direct `proofguard check-deps` / `check-docs` invocation always runs. Both are WARN-tier and fail-open.
+
+### Changed
+
+- The `enabled` flag in `.proofguard.json` now gates participation in the umbrella `check` only; a direct single-check command is an explicit request and runs regardless. Disabling a default-on check (`scan-secrets`/`check-diff`) in the umbrella still prints a `NOTICE`.
+
+### Deferred
+
+- **`api-contract-guard`** was built and kill-tested for this release but **cut at 1/3** — a weak baseline already major-bumps and migrates callers on breaking API changes when the consumers are visible in context, so it couldn't clear the ≥2/3 bar. Slice + transcripts in `deferred/api-contract-guard/`. Shipped guards: still five.
+
 ## [0.2.0] - 2026-07-04
 
 ### Added

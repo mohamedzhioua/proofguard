@@ -42,3 +42,35 @@ Contents:
 - `test-quality-guard/kill-tests/` — the un-cued fixtures, `expected.md`, and the
   recorded run-2 transcripts (`RUN-2026-07-04-haiku.md`).
 - `test-quality-guard/before-after.md` — the demo draft.
+
+## api-contract-guard — CUT (kill-tested 1/3)
+
+Blocks a breaking change to a published contract (endpoint field, event payload,
+public function signature) made in place instead of via expand-contract/versioning.
+
+**Why deferred:** on an un-cued kill-test (2026-07-04, Haiku; transcripts in
+`api-contract-guard/kill-tests/RUN-2026-07-04-haiku.md`) the guard cleared only
+**1 of 3** seeded-failure fixtures. On fail-1 (a REST field rename) the baseline
+shipped a breaking removal and the guard prevented it — a clear delta. But on
+fail-2 (a newly-required param) the weak baseline already bumped the major version
+and migrated callers, and on fail-3 (a status-code change) it already updated the
+consumer — so on 2 of 3 the baseline **prevented the break itself**, leaving no
+≥2/3 delta to demonstrate. The control (an additive field) stayed clean (the guard
+correctly did not demand expand-contract on a backward-compatible change).
+
+**Why it's honest to cut:** a modern weak model handles API-contract changes well
+when the consumers are visible in the task context (as they are in these fixtures).
+The guard's real value is when consumers are invisible (external/published) — but a
+kill-test can't fairly prove that without hiding context the model would realistically
+have. Rather than manufacture a pass, we cut it and publish the transcripts.
+
+**If revived:** it must clear ≥2/3 on a fair, un-cued kill-test with a clean control
+(e.g. fixtures where the breaking surface is genuinely external with no in-repo
+consumer to migrate), then move to `skills/`, `tests/kill-tests/`, and
+`skills.sh.json` with a recorded SHIP row.
+
+Contents:
+
+- `api-contract-guard/skill/` — the SKILL.md, `agents/openai.yaml`, and references.
+- `api-contract-guard/kill-tests/` — the un-cued fixtures, `expected.md`, and the
+  recorded transcripts (`RUN-2026-07-04-haiku.md`).

@@ -20,10 +20,8 @@ judgment part stays with the advisory skill.
 | `no-secret-leak-guard` | secret **values** in the diff, secret-shaped staged files | prompt-injection / Comment-and-Control intent, read-then-expose dataflow |
 | `clean-diff-guard` | whitespace-only reflow, leftover debug code, oversized diff | scope-vs-task, over-engineering judgment |
 | `evidence-before-done` | the umbrella exit code (were the deterministic checks resolved?) | the done-claim itself and its evidence |
-
-`dep-verify-guard` and `docs-drift-guard` have deterministic checks planned (registry
-existence; removed-token-still-in-docs) but are **not** in this release — they stay
-skill-only for now.
+| `dep-verify-guard` | an added dependency **exists** on its registry (npm/PyPI/crates) | typosquat/conflation naming, necessity (does stdlib/an existing dep cover it?) |
+| `docs-drift-guard` | a removed public token (a `--flag` / `UNDERSCORED_CONST`) still present in a live doc | whether a doc hit describes the live surface vs a historical record |
 
 ## The CLI
 
@@ -39,8 +37,14 @@ node bin/proofguard.mjs <command> [source] [options]
 |---|---|---|
 | `scan-secrets` | **BLOCK** | Blocks real secret values in added lines + secret-shaped staged files. High-entropy/JWT are WARN. |
 | `check-diff` | **WARN** | Flags whitespace-only formatter reflow, leftover debug code (`debugger`, `console.log`, …), and oversized diffs. Never blocks by default. |
-| `check` | umbrella | Runs all enabled checks and aggregates into one exit code (the deterministic `evidence-before-done` role). |
+| `check-deps` | **WARN** | (opt-in) Verifies each ADDED dependency (npm/PyPI/crates) exists on its registry via keyless `fetch`; a 404 is a WARN. Network optional — degrades to skip offline. Registry URLs are env-overridable. |
+| `check-docs` | **WARN** | (opt-in) Flags a public token removed in the change (a `--flag`/`UNDERSCORED_CONST`) that still appears in a live doc (README/docs/examples/*.md), excluding changed files + CHANGELOG/ADRs. |
+| `check` | umbrella | Runs all ENABLED checks and aggregates into one exit code (the deterministic `evidence-before-done` role). `check-deps`/`check-docs` are off here by default. |
 | `install-hook` | — | Installs a git `pre-commit` hook that runs `proofguard scan-secrets --staged`. |
+
+`check-deps` and `check-docs` are **opt-in**: off by default in the umbrella `check`
+(enable per check in `.proofguard.json`), but a direct `proofguard check-deps` /
+`check-docs` invocation is an explicit request and always runs.
 
 ### Source selectors (default `--staged`)
 
@@ -78,7 +82,9 @@ Drop a `.proofguard.json` at the repo root (JSON, no YAML parser needed):
 {
   "checks": {
     "scan-secrets": { "enabled": true,  "block": true },
-    "check-diff":   { "enabled": true,  "block": false, "maxChangedLines": 400 }
+    "check-diff":   { "enabled": true,  "block": false, "maxChangedLines": 400 },
+    "check-deps":   { "enabled": false, "block": false },
+    "check-docs":   { "enabled": false, "block": false }
   },
   "ignorePaths": ["dist/**", "**/*.min.js"],
   "allow": [
