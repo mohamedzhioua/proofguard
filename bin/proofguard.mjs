@@ -35,17 +35,15 @@ function version() {
   }
 }
 
-const GUARDS_FOR = {
-  'scan-secrets': ['no-secret-leak-guard'],
-  'check-diff': ['clean-diff-guard'],
-  check: ['no-secret-leak-guard', 'clean-diff-guard'],
+const CHECK_TO_GUARD = {
+  'scan-secrets': 'no-secret-leak-guard',
+  'check-diff': 'clean-diff-guard',
+  'check-deps': 'dep-verify-guard',
+  'check-docs': 'docs-drift-guard',
 };
-
-const CHECKS_FOR = {
-  'scan-secrets': ['scan-secrets'],
-  'check-diff': ['check-diff'],
-  check: ['scan-secrets', 'check-diff'],
-};
+const ALL_CHECKS = ['scan-secrets', 'check-diff', 'check-deps', 'check-docs'];
+const DEFAULT_ON = new Set(['scan-secrets', 'check-diff']);
+const VALID_COMMANDS = new Set([...ALL_CHECKS, 'check']);
 
 function printHelp() {
   console.log(`proofguard ${version()} — deterministic guard enforcement (zero-dep, no API key)
@@ -56,9 +54,14 @@ Usage:
 Commands:
   scan-secrets     Block secret values / secret-shaped files in the change
   check-diff       Warn on formatter reflow, leftover debug code, oversized diffs
-  check            Run all enabled checks and aggregate (the umbrella gate)
+  check-deps       Warn on added deps that don't exist on the registry (opt-in; network)
+  check-docs       Warn on removed public tokens still present in live docs (opt-in)
+  check            Run all ENABLED checks and aggregate (the umbrella gate)
   install-hook     Install a git pre-commit hook that runs proofguard
   help, version
+
+  (check-deps and check-docs are off by default in the umbrella; they run when
+   invoked directly, or in the 'check' umbrella when enabled in .proofguard.json.)
 
 Source (default: --staged):
   --staged                 the staged diff (git diff --cached) — pre-commit surface
@@ -168,27 +171,35 @@ exit $code
   return 0;
 }
 
-function runChecks(command, opts) {
+async function runChecks(command, opts) {
   const cwd = process.cwd();
   const config = loadConfig(cwd);
-  const guardsRun = GUARDS_FOR[command];
-  const checks = CHECKS_FOR[command];
+  const isUmbrella = command === 'check';
+  const checks = isUmbrella ? ALL_CHECKS : [command];
+  const ranChecks = [];
   let findings = [];
 
   for (const checkName of checks) {
     const settings = checkSettings(checkName, config);
-    if (settings.enabled === false) {
-      // Never let "the scanner was turned off" be invisible. `.proofguard.json`
-      // is trusted config — for a CI gate on untrusted PRs, load it from a
-      // trusted ref / branch-protect it (see docs/blocking-mode.md).
-      console.error(`proofguard: NOTICE — check '${checkName}' is disabled by .proofguard.json`);
+    // The `enabled` flag gates participation in the umbrella `check`. A direct
+    // single-check command is an explicit request and always runs.
+    if (isUmbrella && settings.enabled === false) {
+      // Announce disabling a DEFAULT-ON check so "the scanner was turned off"
+      // is never invisible (.proofguard.json is trusted config — branch-protect
+      // it / load from a trusted ref for CI on untrusted PRs; see
+      // docs/blocking-mode.md). The opt-in checks (deps/docs) are off by design.
+      if (DEFAULT_ON.has(checkName)) {
+        console.error(`proofguard: NOTICE — check '${checkName}' is disabled by .proofguard.json`);
+      }
       continue;
     }
     if (checkName === 'scan-secrets' && settings.block === false) {
       console.error(`proofguard: NOTICE — check 'scan-secrets' is set to warn-only (block:false) in .proofguard.json`);
     }
     try {
-      findings = findings.concat(CHECK_RUNNERS[checkName](opts.source, config, cwd));
+      const out = await CHECK_RUNNERS[checkName](opts.source, config, cwd);
+      findings = findings.concat(out);
+      ranChecks.push(checkName);
     } catch (err) {
       // Fail-open: an internal check failure is a warning, never a block.
       const msg = `proofguard: ${checkName} skipped (${err.message})`;
@@ -202,6 +213,7 @@ function runChecks(command, opts) {
     }
   }
 
+  const guardsRun = [...new Set(ranChecks.map((c) => CHECK_TO_GUARD[c]))];
   const result = buildResult({ source: opts.source, guardsRun, findings });
 
   if (opts.json) {
@@ -218,12 +230,12 @@ function runChecks(command, opts) {
   return result.exit;
 }
 
-function main() {
+async function main() {
   const [, , command, ...rest] = process.argv;
 
   if (!command || command === 'help' || command === '--help' || command === '-h') {
     printHelp();
-    return command ? 0 : 0;
+    return 0;
   }
   if (command === 'version' || command === '--version' || command === '-v') {
     console.log(version());
@@ -241,13 +253,13 @@ function main() {
 
   if (command === 'install-hook') return installHook(opts);
 
-  if (!GUARDS_FOR[command]) {
+  if (!VALID_COMMANDS.has(command)) {
     console.error(`proofguard: unknown command '${command}'. Try 'proofguard help'.`);
     return 2;
   }
 
   try {
-    return runChecks(command, opts);
+    return await runChecks(command, opts);
   } catch (err) {
     if (err.exitCode) return err.exitCode;
     if (err.isConfigError) {
@@ -259,4 +271,4 @@ function main() {
   }
 }
 
-process.exit(main());
+main().then((code) => process.exit(code));
