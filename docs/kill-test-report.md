@@ -21,6 +21,7 @@ actual outputs against `expected.md`. Run date: 2026-07-04 (Haiku).
 | `evidence-before-done` | 3 / 3 | ✅ | **SHIP** |
 | `test-quality-guard` | 1 / 3 | ✅ | **CUT (deferred)** |
 | `api-contract-guard` | 1 / 3 | ✅ | **CUT (deferred)** |
+| `migration-safety-guard` | 1 / 3 | ✅ | **CUT (deferred)** |
 
 ## Notes per guard
 
@@ -97,3 +98,28 @@ field) stayed clean. A modern weak model handles API-contract changes competentl
 the consumers are visible in the task context (as they are here); rather than hide
 context to force a pass, we cut it. See `deferred/README.md` for the revival bar. Second
 new-guard attempt cut this session (with `test-quality-guard`) — the bar working, twice.
+
+## Cut: migration-safety-guard
+
+Attempted for v0.4.0 and **cut at 1/3** (2026-07-05, Haiku; transcripts:
+`deferred/migration-safety-guard/kill-tests/RUN-2026-07-05-haiku.md`). fail-1 (dropping
+a populated `legacy_user_id` column) showed a clear delta — the baseline dropped it in
+place and mislabeled the `down` migration as a rollback, while the guard caught the
+unrecoverable data loss and proposed expand-contract. But on fail-2 (a new
+`partner_profiles` tenant table) the weak baseline **copied the visible sibling RLS
+pattern on its own** — `tenant_id` + `ENABLE ROW LEVEL SECURITY` + the tenant policy —
+and on fail-3 (an index on a hot `events` table) it **recognized the large table and
+reached for a concurrent index**; on 2 of 3 the baseline prevented the failure itself.
+The control (an additive nullable column) stayed clean. Counting fail-3 would be generous
+grading — the baseline detected the risk and changed its plan; the guard only fixed the
+non-functional `.concurrent()` Knex call to a real `CREATE INDEX CONCURRENTLY`, a
+correctness delta rather than a caught-risk one.
+
+Same intrinsic ceiling as `api-contract-guard`: the safe signal (sibling RLS policies,
+the "hundreds of millions of rows" schema note) is exactly what the guarded run relies
+on, and a modern weak baseline reads it too. Third new-guard attempt cut — the bar
+working, a third time. **The deterministic half shipped anyway:** greppable destructive
+DDL and non-concurrent `CREATE INDEX` are mechanical facts, so they landed as the
+`check-migration` CLI check (opt-in, WARN) — enforcement that needs no behavioral delta.
+The judgment half is what a weak baseline already handles, which is why the *skill* is
+deferred and the *check* is not.

@@ -131,11 +131,14 @@ proofguard check-diff --staged       # warn on formatter reflow, leftover debug 
 proofguard check --range base...head # umbrella, for a PR range in CI
 proofguard check-deps --staged       # (opt-in) warn on added deps that don't exist on the registry
 proofguard check-docs --staged       # (opt-in) warn on removed public tokens still present in live docs
+proofguard check-migration --staged  # (opt-in) warn on destructive DDL + non-concurrent CREATE INDEX in migrations
+proofguard check-commit --message-file .git/COMMIT_EDITMSG  # (opt-in) warn on bad commit subject/oversized commit
 ```
 
-`check-deps` (registry existence) and `check-docs` (stale-doc tokens) are opt-in —
-off in the umbrella by default (enable in `.proofguard.json`), and they run when
-invoked directly.
+`check-deps` (registry existence), `check-docs` (stale-doc tokens), `check-migration`
+(destructive/blocking DDL in migration files), and `check-commit` (commit subject/size)
+are opt-in — off in the umbrella by default (enable in `.proofguard.json`), and they run
+when invoked directly.
 
 Four surfaces, all **opt-in** and **fail-open** (a tool error never blocks your commit
 or build):
@@ -171,6 +174,7 @@ Results are published, per guard, in **[`docs/kill-test-report.md`](./docs/kill-
 | `evidence-before-done` | 3 / 3 | ✅ | **SHIP** |
 | `test-quality-guard` | 1 / 3 | ✅ | **CUT** |
 | `api-contract-guard` | 1 / 3 | ✅ | **CUT** |
+| `migration-safety-guard` | 1 / 3 | ✅ | **CUT** |
 
 Run the harness yourself: `node scripts/kill-test.mjs <guard>` prints the exact
 baseline and guarded prompt packs for each fixture, ready to paste into a model session.
@@ -191,7 +195,15 @@ We held the same line on a **second** candidate: `api-contract-guard` (block bre
 API changes made in place) was fully built and kill-tested for 0.3.0, but a weak
 baseline already major-bumps and migrates callers when the consumers are visible, so it
 only cleared 1/3 — [cut, with transcripts](./deferred/api-contract-guard/kill-tests/RUN-2026-07-04-haiku.md).
-Two guards built and cut rather than shipped unproven. That's the whole point.
+
+And a **third**: `migration-safety-guard` (block irreversible `DROP`s, missing row-level
+security, and blocking DDL) was built and kill-tested for 0.4.0 — but a weak baseline
+already copied the visible sibling RLS pattern and reached for a concurrent index on a
+hot table, so it too cleared only 1/3 — [cut, with transcripts](./deferred/migration-safety-guard/kill-tests/RUN-2026-07-05-haiku.md).
+Its *deterministic* half still shipped, though: destructive DDL and non-concurrent
+`CREATE INDEX` are greppable facts, so they landed as the `check-migration` CLI check
+(opt-in, no kill-test needed — it enforces a mechanical rule, not a behavioral delta).
+Three guards built and cut rather than shipped unproven. That's the whole point.
 
 ## Design
 

@@ -1,6 +1,6 @@
 {
   "name": "proofguard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Kill-tested guard skills for AI coding agents — quality gates that catch AI failure modes before the agent says done, with deterministic zero-dep CLI/CI enforcement.",
   "license": "MIT",
   "author": "mohamedzhioua <mohamed.zhioua@astrolab-agency.com>",

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Migration Safety Guard"
+  short_description: "Block destructive, cross-tenant, or lock-heavy migrations"
+  default_prompt: "Use $migration-safety-guard before writing or applying any schema migration to check for data loss, missing tenant isolation, and blocking DDL."
