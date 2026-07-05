@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-07-05
+
+### Added
+
+- **`check-migration`** (guard: `migration-safety-guard`) — deterministic scan of ADDED lines in migration files only (path contains `migrat`, or `.sql`) for destructive DDL (`DROP COLUMN`/`DROP TABLE`/`DROP CONSTRAINT`, Knex `dropColumn`/`dropTable`) and non-concurrent `CREATE INDEX`. WARN-tier, opt-in, fail-open. An advisory review surface — it also fires on `down`-migration drops, which is why it's opt-in and never blocks by default. The judgment half (RLS intent, expand-contract sequencing) stays out of the CLI — see the cut note below.
+- **`check-commit`** (guard: `commit-hygiene-guard`) — deterministic commit-message + size hygiene: subject length (`maxSubjectLength`, default 72), empty subject, total changed lines (`maxCommitLines`, default 400), and — only when configured — a ticket ref (`requireTicket`) or Conventional-Commits format (`requireConventional`). Message source resolves `--message-file` (the git `commit-msg` hook surface) → each commit in `--range` → `HEAD`. WARN-tier, opt-in, fail-open.
+- New `--message-file <path>` source selector for `check-commit`.
+- Both new checks are **opt-in**: off by default in the umbrella `check` (enable via `.proofguard.json`); a direct invocation always runs. 12 new `cli-selftest.mjs` cases (seeded + clean-control + block-override + off-by-default), CI-gated (54 total, all green).
+
+### Deferred
+
+- **`migration-safety-guard`** was built and kill-tested for this release but **cut at 1/3** (2026-07-05, Haiku; transcripts in `deferred/migration-safety-guard/kill-tests/RUN-2026-07-05-haiku.md`). fail-1 (dropping a populated column) showed a clear delta, but on fail-2 (a new tenant table) the weak baseline **copied the visible sibling RLS pattern on its own**, and on fail-3 (an index on a hot table) it **recognized the large table and reached for a concurrent index** — the same intrinsic ceiling that cut `api-contract-guard`. Third new-guard attempt cut. Shipped guards: still five. The mechanizable half shipped anyway as `check-migration`.
+
 ## [0.3.0] - 2026-07-04
 
 ### Added

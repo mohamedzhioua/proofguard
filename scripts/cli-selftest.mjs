@@ -491,6 +491,232 @@ function runHook(stdin, { enforce }) {
   record('malformed hook input → fail-open allow', res.status === 0 && res.stdout.trim() === '', `exit=${res.status}`);
 })();
 
+// ── check-migration (opt-in, warn-only) ─────────────────────────────────────
+console.log('\ncheck-migration (opt-in, warn-only by default):');
+(function migrationDestructiveDdl() {
+  const dir = initRepo();
+  try {
+    write(dir, 'migrations/003_x.sql', 'ALTER TABLE users DROP COLUMN legacy_flag;\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    record('destructive DROP COLUMN detected as warn', res.status === 0 && hasRule(res.json, 'destructive-ddl'), `exit=${res.status} hit=${hasRule(res.json, 'destructive-ddl')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function migrationKnexDrop() {
+  const dir = initRepo();
+  try {
+    write(dir, 'migrations/004_x.js', 'exports.up = (knex) => knex.schema.table("users", (t) => { t.dropColumn("legacy_flag"); });\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    record('Knex .dropColumn( detected as warn', res.status === 0 && hasRule(res.json, 'destructive-ddl'), `exit=${res.status} hit=${hasRule(res.json, 'destructive-ddl')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function migrationBlockingIndex() {
+  const dir = initRepo();
+  try {
+    write(dir, 'db/migrate/005_x.sql', 'CREATE INDEX idx_users_email ON users (email);\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    record('CREATE INDEX without CONCURRENTLY detected as warn', res.status === 0 && hasRule(res.json, 'blocking-index'), `exit=${res.status} hit=${hasRule(res.json, 'blocking-index')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function migrationConcurrentIndexNotFlagged() {
+  const dir = initRepo();
+  try {
+    write(dir, 'db/migrate/006_x.sql', 'CREATE INDEX CONCURRENTLY idx_users_email ON users (email);\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    record('CREATE INDEX CONCURRENTLY is not flagged', res.status === 0 && !hasRule(res.json, 'blocking-index'), `exit=${res.status} findings=${res.json?.findings.length}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function migrationBlockOverride() {
+  const dir = initRepo();
+  try {
+    write(dir, 'migrations/007_x.sql', 'DROP TABLE legacy_sessions;\n');
+    write(dir, '.proofguard.json', JSON.stringify({ checks: { 'check-migration': { enabled: true, block: true } } }));
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    record('block:true override makes destructive-ddl blocking (exit 1)', res.status === 1 && blockedBy(res.json, 'destructive-ddl'), `exit=${res.status}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function migrationCleanAdditiveControl() {
+  const dir = initRepo();
+  try {
+    write(dir, 'migrations/008_x.sql', 'ALTER TABLE users ADD COLUMN nickname TEXT;\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    const clean = res.status === 0 && res.json.findings.length === 0;
+    record('additive ADD COLUMN migration — no findings', clean, `exit=${res.status} findings=${res.json?.findings.length}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function migrationNonMigrationFileControl() {
+  const dir = initRepo();
+  try {
+    write(dir, 'src/notes.js', '// remember: this used to say DROP TABLE users in a comment\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    const clean = res.status === 0 && res.json.findings.length === 0;
+    record('non-migration file mentioning DROP TABLE — not flagged (path heuristic)', clean, `exit=${res.status} findings=${res.json?.findings.length}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+// ── check-commit (opt-in, warn-only) ────────────────────────────────────────
+console.log('\ncheck-commit (opt-in, warn-only by default):');
+(function commitSubjectTooLong() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    git(dir, ['add', '-A']);
+    const longSubject = 'x'.repeat(90);
+    const msgFile = write(dir, 'MSG.txt', `${longSubject}\n`);
+    const res = runCli(dir, ['check-commit', '--staged', '--message-file', msgFile]);
+    record('overlong subject detected as warn', res.status === 0 && hasRule(res.json, 'commit-subject-length'), `exit=${res.status} hit=${hasRule(res.json, 'commit-subject-length')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function commitSizeOverThreshold() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    write(dir, 'a.js', Array.from({ length: 20 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n');
+    git(dir, ['add', '-A']);
+    write(dir, '.proofguard.json', JSON.stringify({ checks: { 'check-commit': { maxCommitLines: 5 } } }));
+    const res = runCli(dir, ['check-commit', '--staged']);
+    record('oversized commit detected as warn', res.status === 0 && hasRule(res.json, 'commit-size'), `exit=${res.status} hit=${hasRule(res.json, 'commit-size')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function commitCleanControl() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    git(dir, ['add', '-A']);
+    const msgFile = write(dir, 'MSG.txt', 'fix: correct off-by-one in pagination\n');
+    const res = runCli(dir, ['check-commit', '--staged', '--message-file', msgFile]);
+    const clean = res.status === 0 && res.json.findings.length === 0;
+    record('short subject, small diff — no findings', clean, `exit=${res.status} findings=${res.json?.findings.length}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function commitTicketConventionalOffByDefault() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    git(dir, ['add', '-A']);
+    const msgFile = write(dir, 'MSG.txt', 'update pagination logic\n'); // no ticket, not conventional
+    const res = runCli(dir, ['check-commit', '--staged', '--message-file', msgFile]);
+    const noTicketFinding = !hasRule(res.json, 'commit-ticket');
+    const noConventionalFinding = !hasRule(res.json, 'commit-conventional');
+    record('requireTicket/requireConventional OFF by default — do not fire', res.status === 0 && noTicketFinding && noConventionalFinding, `exit=${res.status}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function commitTicketRequiredFires() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    write(dir, '.proofguard.json', JSON.stringify({ checks: { 'check-commit': { requireTicket: true } } }));
+    git(dir, ['add', '-A']);
+    const msgFile = write(dir, 'MSG.txt', 'update pagination logic\n'); // no ticket ref
+    const res = runCli(dir, ['check-commit', '--staged', '--message-file', msgFile]);
+    record('requireTicket:true fires on ticketless subject', res.status === 0 && hasRule(res.json, 'commit-ticket'), `exit=${res.status} hit=${hasRule(res.json, 'commit-ticket')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+(function migrationUniqueIndexFlagged() {
+  const dir = initRepo();
+  try {
+    write(dir, 'db/migrate/009_x.sql', 'CREATE UNIQUE INDEX idx_users_email ON users (email);\n');
+    git(dir, ['add', '-A']);
+    const res = runCli(dir, ['check-migration', '--staged']);
+    record('CREATE UNIQUE INDEX without CONCURRENTLY detected as warn', res.status === 0 && hasRule(res.json, 'blocking-index'), `exit=${res.status} hit=${hasRule(res.json, 'blocking-index')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+// ── security: git option-injection + strict/block fail-open integrity ────────
+console.log('\nsecurity (rev validation + --strict escalation):');
+(function rejectsLeadingDashRev() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    // A rev starting with '-' would reach git as an option (e.g. --output=FILE,
+    // an arbitrary file-write primitive). Must be rejected at parse (exit 2)
+    // BEFORE any git call, and must not create the injected file.
+    const res = runCli(dir, ['check-commit', '--base', '--output=PWNED', '--head', 'HEAD']);
+    const noFile = !fs.readdirSync(dir).some((f) => f.includes('PWNED'));
+    record('leading-dash --base rejected (exit 2) and no file written', res.status === 2 && noFile, `exit=${res.status} noFile=${noFile}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function rejectsLeadingDashRangeMigration() {
+  const dir = initRepo();
+  try {
+    write(dir, 'migrations/001_x.sql', 'ALTER TABLE users ADD COLUMN x TEXT;\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    const res = runCli(dir, ['check-migration', '--range', '--output=PWNED2...HEAD']);
+    const noFile = !fs.readdirSync(dir).some((f) => f.includes('PWNED2'));
+    record('leading-dash --range rejected (exit 2) and no file written', res.status === 2 && noFile, `exit=${res.status} noFile=${noFile}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function strictEscalatesInternalError() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    // A bad (but dash-free) range makes git error inside the check. Under
+    // --strict that must escalate to exit 2 — proving the check does NOT swallow
+    // internal errors (which would make a block:true gate silently pass).
+    const res = runCli(dir, ['check-commit', '--range', 'nonexistentref123...HEAD', '--strict']);
+    record('check-commit internal git error escalates under --strict (exit 2)', res.status === 2, `exit=${res.status}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+(function nonStrictFailsOpenOnInternalError() {
+  const dir = initRepo();
+  try {
+    write(dir, 'a.js', 'export const answer = 42;\n');
+    git(dir, ['add', '-A']);
+    git(dir, ['commit', '-q', '-m', 'base']);
+    // Same bad range without --strict: fail-open — skipped, never blocks (exit 0).
+    const res = runCli(dir, ['check-commit', '--range', 'nonexistentref123...HEAD']);
+    record('check-commit internal git error fails open without --strict (exit 0)', res.status === 0, `exit=${res.status}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
 console.log('\ncheck-deps registry logic (in-process mock):');
 await registryUnitTests();
 

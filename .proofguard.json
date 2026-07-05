@@ -2,7 +2,9 @@
   "$comment": "proofguard's own config — dogfooding. The kill-test fixtures and the deferred guard hold deliberately fake secrets and demo code; the CLI's own output uses console.log legitimately.",
   "checks": {
     "scan-secrets": { "enabled": true, "block": true },
-    "check-diff": { "enabled": true, "block": false, "maxChangedLines": 600 }
+    "check-diff": { "enabled": true, "block": false, "maxChangedLines": 600 },
+    "check-migration": { "enabled": false, "block": false },
+    "check-commit": { "enabled": false, "block": false }
   },
   "ignorePaths": [
     "tests/kill-tests/**",

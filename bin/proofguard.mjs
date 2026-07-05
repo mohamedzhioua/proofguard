@@ -40,8 +40,10 @@ const CHECK_TO_GUARD = {
   'check-diff': 'clean-diff-guard',
   'check-deps': 'dep-verify-guard',
   'check-docs': 'docs-drift-guard',
+  'check-migration': 'migration-safety-guard',
+  'check-commit': 'commit-hygiene-guard',
 };
-const ALL_CHECKS = ['scan-secrets', 'check-diff', 'check-deps', 'check-docs'];
+const ALL_CHECKS = ['scan-secrets', 'check-diff', 'check-deps', 'check-docs', 'check-migration', 'check-commit'];
 const DEFAULT_ON = new Set(['scan-secrets', 'check-diff']);
 const VALID_COMMANDS = new Set([...ALL_CHECKS, 'check']);
 
@@ -56,12 +58,15 @@ Commands:
   check-diff       Warn on formatter reflow, leftover debug code, oversized diffs
   check-deps       Warn on added deps that don't exist on the registry (opt-in; network)
   check-docs       Warn on removed public tokens still present in live docs (opt-in)
+  check-migration  Warn on destructive/blocking DDL in added migration-file lines (opt-in)
+  check-commit     Warn on commit subject length/emptiness, oversized commits (opt-in)
   check            Run all ENABLED checks and aggregate (the umbrella gate)
   install-hook     Install a git pre-commit hook that runs proofguard
   help, version
 
-  (check-deps and check-docs are off by default in the umbrella; they run when
-   invoked directly, or in the 'check' umbrella when enabled in .proofguard.json.)
+  (check-deps, check-docs, check-migration, and check-commit are off by default
+   in the umbrella; they run when invoked directly, or in the 'check' umbrella
+   when enabled in .proofguard.json.)
 
 Source (default: --staged):
   --staged                 the staged diff (git diff --cached) — pre-commit surface
@@ -70,10 +75,12 @@ Source (default: --staged):
   --files <a> <b> ...      explicit file paths (scans full content)
 
 Options:
-  --json         machine-readable output (secret values are redacted)
-  --quiet        show blocking findings only
-  --strict       treat skipped checks (e.g. no git) as errors (default: fail-open)
-  -h, --help     this help
+  --json                 machine-readable output (secret values are redacted)
+  --quiet                show blocking findings only
+  --strict               treat skipped checks (e.g. no git) as errors (default: fail-open)
+  --message-file <path>  check-commit: read the commit message from this file
+                         (how a git commit-msg hook passes .git/COMMIT_EDITMSG)
+  -h, --help             this help
 `);
 }
 
@@ -84,6 +91,7 @@ function parseArgs(argv) {
     quiet: false,
     strict: process.env.PROOFGUARD_STRICT === '1',
     files: [],
+    messageFile: null,
   };
   let base = null;
   let head = null;
@@ -96,9 +104,12 @@ function parseArgs(argv) {
         const spec = argv[++i];
         if (!spec) throw usageError('--range requires <base>...<head>');
         const parts = spec.split(/\.\.\.?/);
-        opts.source = parts.length === 2
+        const src = parts.length === 2
           ? { mode: 'range', base: parts[0], head: parts[1] }
           : { mode: 'range', base: spec, head: 'HEAD' };
+        assertSafeRev(src.base);
+        assertSafeRev(src.head);
+        opts.source = src;
         break;
       }
       case '--base': base = argv[++i]; break;
@@ -109,6 +120,12 @@ function parseArgs(argv) {
           opts.source.files.push(argv[++i]);
         }
         break;
+      case '--message-file': {
+        const p = argv[++i];
+        if (!p) throw usageError('--message-file requires <path>');
+        opts.messageFile = p;
+        break;
+      }
       case '--json': opts.json = true; break;
       case '--quiet': opts.quiet = true; break;
       case '--strict': opts.strict = true; break;
@@ -121,8 +138,23 @@ function parseArgs(argv) {
         opts.source.files.push(a);
     }
   }
-  if (base || head) opts.source = { mode: 'range', base: base || 'HEAD', head: head || 'HEAD' };
+  if (base || head) {
+    assertSafeRev(base || 'HEAD');
+    assertSafeRev(head || 'HEAD');
+    opts.source = { mode: 'range', base: base || 'HEAD', head: head || 'HEAD' };
+  }
   return opts;
+}
+
+// A git revision that begins with '-' would be interpreted by git as an option,
+// not a rev — e.g. `--base "--output=x"` reaches `git log`/`git diff` as an
+// option and can create/truncate a file. Refs never legitimately start with a
+// dash, so reject it as a usage error (exit 2) before any git call. `--` can't
+// terminate a `a..b` range spec, so validation (not a separator) is the fix.
+function assertSafeRev(rev) {
+  if (typeof rev === 'string' && rev.startsWith('-')) {
+    throw usageError(`invalid revision '${rev}' (must not start with '-')`);
+  }
 }
 
 function usageError(msg) {
@@ -174,6 +206,10 @@ exit $code
 async function runChecks(command, opts) {
   const cwd = process.cwd();
   const config = loadConfig(cwd);
+  // --message-file is check-commit-specific; carried on `source` (like the
+  // other mode-specific fields such as files/base/head) so CHECK_RUNNERS keeps
+  // a uniform (source, config, cwd) signature. Other checks ignore it.
+  if (opts.messageFile) opts.source = { ...opts.source, messageFile: opts.messageFile };
   const isUmbrella = command === 'check';
   const checks = isUmbrella ? ALL_CHECKS : [command];
   const ranChecks = [];

@@ -22,6 +22,8 @@ judgment part stays with the advisory skill.
 | `evidence-before-done` | the umbrella exit code (were the deterministic checks resolved?) | the done-claim itself and its evidence |
 | `dep-verify-guard` | an added dependency **exists** on its registry (npm/PyPI/crates) | typosquat/conflation naming, necessity (does stdlib/an existing dep cover it?) |
 | `docs-drift-guard` | a removed public token (a `--flag` / `UNDERSCORED_CONST`) still present in a live doc | whether a doc hit describes the live surface vs a historical record |
+| `migration-safety-guard` | destructive DDL (`DROP COLUMN`/`TABLE`/`CONSTRAINT`), non-concurrent `CREATE INDEX`, in migration files | RLS/tenant-isolation intent, expand-contract sequencing, is-this-table-hot — the judgment half (the *skill* was kill-tested and **cut at 1/3**: a weak baseline already handles these when the pattern is in context — see `deferred/`) |
+| `commit-hygiene-guard` | commit subject length/emptiness, commit size, optional ticket/Conventional-Commits format | one-logical-change intent — deterministic-only by design; a behavioral commit-hygiene *skill* wasn't built (a weak baseline already writes reasonable commits on natural tasks) |
 
 ## The CLI
 
@@ -39,12 +41,18 @@ node bin/proofguard.mjs <command> [source] [options]
 | `check-diff` | **WARN** | Flags whitespace-only formatter reflow, leftover debug code (`debugger`, `console.log`, …), and oversized diffs. Never blocks by default. |
 | `check-deps` | **WARN** | (opt-in) Verifies each ADDED dependency (npm/PyPI/crates) exists on its registry via keyless `fetch`; a 404 is a WARN. Network optional — degrades to skip offline. Registry URLs are env-overridable. |
 | `check-docs` | **WARN** | (opt-in) Flags a public token removed in the change (a `--flag`/`UNDERSCORED_CONST`) that still appears in a live doc (README/docs/examples/*.md), excluding changed files + CHANGELOG/ADRs. |
-| `check` | umbrella | Runs all ENABLED checks and aggregates into one exit code (the deterministic `evidence-before-done` role). `check-deps`/`check-docs` are off here by default. |
+| `check-migration` | **WARN** | (opt-in) In migration files only (path contains `migrat`, or `.sql`), flags destructive DDL (`DROP COLUMN`/`TABLE`/`CONSTRAINT`, Knex `dropColumn`/`dropTable`) and non-concurrent `CREATE INDEX`. An advisory review surface — it also fires on `down`-migration drops, which is why it's opt-in and never blocks by default. |
+| `check-commit` | **WARN** | (opt-in) Checks a commit message + size: subject length (`maxSubjectLength`, default 72), empty subject, total changed lines (`maxCommitLines`, default 400), and — only when configured — a ticket ref (`requireTicket`) or Conventional-Commits format (`requireConventional`). Message source: `--message-file`, else each commit in `--range`, else `HEAD`. |
+| `check` | umbrella | Runs all ENABLED checks and aggregates into one exit code (the deterministic `evidence-before-done` role). `check-deps`/`check-docs`/`check-migration`/`check-commit` are off here by default. |
 | `install-hook` | — | Installs a git `pre-commit` hook that runs `proofguard scan-secrets --staged`. |
 
-`check-deps` and `check-docs` are **opt-in**: off by default in the umbrella `check`
-(enable per check in `.proofguard.json`), but a direct `proofguard check-deps` /
-`check-docs` invocation is an explicit request and always runs.
+`check-deps`, `check-docs`, `check-migration`, and `check-commit` are **opt-in**: off by
+default in the umbrella `check` (enable per check in `.proofguard.json`), but a direct
+`proofguard <check>` invocation is an explicit request and always runs.
+
+`check-commit` takes an extra selector, `--message-file <path>` — read the commit
+message from a file, the surface a git `commit-msg` hook passes (`.git/COMMIT_EDITMSG`).
+Without it, `check-commit` reads each commit in a `--range`, or `HEAD` otherwise.
 
 ### Source selectors (default `--staged`)
 
@@ -84,7 +92,9 @@ Drop a `.proofguard.json` at the repo root (JSON, no YAML parser needed):
     "scan-secrets": { "enabled": true,  "block": true },
     "check-diff":   { "enabled": true,  "block": false, "maxChangedLines": 400 },
     "check-deps":   { "enabled": false, "block": false },
-    "check-docs":   { "enabled": false, "block": false }
+    "check-docs":   { "enabled": false, "block": false },
+    "check-migration": { "enabled": false, "block": false },
+    "check-commit": { "enabled": false, "block": false, "maxSubjectLength": 72, "maxCommitLines": 400, "requireTicket": false, "requireConventional": false }
   },
   "ignorePaths": ["dist/**", "**/*.min.js"],
   "allow": [
@@ -178,6 +188,15 @@ visibility isn't prevention. If you gate untrusted PRs, load config from a trust
 ref (e.g. run the Action from the base branch's config) or branch-protect
 `.proofguard.json`. Inline `proofguard-disable-next-line` waivers carry the same
 caveat: they require a reason and are shown in output, but a PR author can add one.
+
+Two more integrator notes for the newer checks: (1) `check-commit --message-file`
+reads and echoes (up to 80 chars of) the first line of whatever path you give it — it
+is a local CLI arg with the same trust as the invoking user, so wire it only to a
+controlled path (`.git/COMMIT_EDITMSG` in a `commit-msg` hook), never to a
+PR-supplied path. (2) `--base`/`--head`/`--range` reject any revision beginning with
+`-` (a git-option-injection guard); if you interpolate a branch name or ref from
+untrusted CI context into a range, that rejection is the backstop, but prefer passing
+a git-validated SHA.
 
 ## What this is not
 

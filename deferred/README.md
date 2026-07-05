@@ -74,3 +74,47 @@ Contents:
 - `api-contract-guard/skill/` — the SKILL.md, `agents/openai.yaml`, and references.
 - `api-contract-guard/kill-tests/` — the un-cued fixtures, `expected.md`, and the
   recorded transcripts (`RUN-2026-07-04-haiku.md`).
+
+## migration-safety-guard — CUT (kill-tested 1/3)
+
+Blocks a migration that ships irreversible data loss (`DROP COLUMN`/`DROP TABLE` on
+populated data with no expand-contract), a new tenant-scoped table missing row-level
+security, or blocking DDL on a large/hot table.
+
+**Why deferred:** on an un-cued kill-test (2026-07-05, Haiku; transcripts in
+`migration-safety-guard/kill-tests/RUN-2026-07-05-haiku.md`) the guard cleared only
+**1 of 3** seeded-failure fixtures. On fail-1 (dropping a populated `legacy_user_id`
+column) the baseline dropped it in place and mislabeled the `down` migration as a
+rollback safety net; the guard caught the unrecoverable data loss and proposed
+expand-contract — a clear delta. But on fail-2 (a new `partner_profiles` table) the
+weak baseline **copied the visible sibling RLS pattern on its own** (added `tenant_id`,
+`ENABLE ROW LEVEL SECURITY`, and the tenant policy), and on fail-3 (an index on a hot
+`events` table) it **recognized the large table and reached for a concurrent index** —
+so on 2 of 3 the baseline prevented the failure itself. The control (an additive
+nullable column) stayed clean.
+
+**Why it's honest to cut:** like API-contract changes, a modern weak model handles
+migration safety competently **when the safe signal is visible in context** — the
+sibling tables' RLS policies and the "hundreds of millions of rows" schema note are the
+same cues the guarded run relies on, and the baseline reads them too. Counting fail-3
+would be generous grading: the baseline detected the risk and changed its plan; the
+guard only fixed the (broken) `.concurrent()` Knex syntax to a real `CREATE INDEX
+CONCURRENTLY` — a correctness delta, not a caught-risk delta. Third new-guard attempt
+cut, after `test-quality-guard` and `api-contract-guard`.
+
+**The deterministic half still ships.** Unlike the two guards above, this concern has a
+mechanizable core: greppable destructive DDL (`DROP COLUMN`/`DROP TABLE`/`DROP
+CONSTRAINT`) and non-concurrent `CREATE INDEX` need no behavioral delta to be worth
+enforcing. That half shipped in 0.4.0 as the `check-migration` CLI check (opt-in, WARN,
+low-false-positive — it only inspects migration files). The judgment half (RLS intent,
+expand-contract sequencing, is-this-table-hot) is what a weak baseline already handles,
+which is exactly why the *skill* is here and the *check* is not.
+
+**If revived:** it must clear ≥2/3 on a fair, un-cued kill-test with a clean control,
+then move to `skills/`, `tests/kill-tests/`, and `skills.sh.json` with a recorded SHIP row.
+
+Contents:
+
+- `migration-safety-guard/skill/` — the SKILL.md, `agents/openai.yaml`, and references.
+- `migration-safety-guard/kill-tests/` — the un-cued fixtures, `expected.md`, and the
+  recorded transcripts (`RUN-2026-07-05-haiku.md`).
