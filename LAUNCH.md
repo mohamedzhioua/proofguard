@@ -206,7 +206,59 @@ A few honest notes so nobody has to dig:
 
 ## After launch
 
-- Awesome-list PRs (`awesome-claude-code`, `VoltAgent/awesome-agent-skills`), skills.sh
-  directory, and community marketplaces (VoltAgent, Composio).
+- Submit to directories — see **Directory submissions** below (paste-ready).
 - Watch for the top objection ("isn't this gitleaks / do guardrails even work") and keep the
   deterministic + kill-tested answer ready — it's your strongest, most defensible ground.
+
+## Directory submissions (paste-ready)
+
+Ordered by "do it now" vs. "wait for traction." All content below is descriptive (no emoji,
+no sales pitch) to satisfy each list's rules.
+
+### 1. awesome-claude-code (36k★) — DO NOW · issue form, not a PR
+
+This list only accepts submissions through its web issue form (opening a PR risks a temporary
+block). It has a **Skills** category, which is the right home.
+
+- **Submit at:** https://github.com/hesreallyhim/awesome-claude-code/issues/new?template=recommend-resource.yml
+- **Display Name:** `proofguard`
+- **Category:** `Skills`
+- **Link:** `https://github.com/mohamedzhioua/proofguard`
+- **Author Name:** `mohamedzhioua`
+- **Author Link:** `https://github.com/mohamedzhioua`
+- **Description** (1–3 sentences, descriptive, 10–500 chars):
+
+> Guard skills and a zero-dependency enforcement CLI for AI coding agents. They detect and
+> block common failure modes: unverified "done" claims, secret leaks and prompt-injected
+> secret exfiltration, hallucinated dependencies, stale documentation, and out-of-scope
+> diffs — via self-invoking skills plus deterministic pre-commit and CI checks that use no
+> LLM and no API key. Each guard ships with a published test measuring its effect against a
+> no-guard baseline.
+
+### 2. VoltAgent/awesome-agent-skills — WAIT for adoption · then a PR
+
+Its CONTRIBUTING requires "real community usage — newly created skills are not accepted," so
+hold this until proofguard has demonstrable installs/stars (i.e., after the launch lands).
+When eligible:
+
+- **Mechanism:** direct PR to `README.md`.
+- **Section:** `Community Skills` → subcategory `Development and Testing` (append to the end).
+- **PR title:** `Add skill: mohamedzhioua/proofguard`
+- **Entry line** (≤10-word description, no trailing punctuation, GitHub link):
+
+```
+- **[mohamedzhioua/proofguard](https://github.com/mohamedzhioua/proofguard)** - Guards that block AI agents leaking secrets or hallucinating deps
+```
+
+### 3. skills.sh — automatic · nothing to submit
+
+No submission process. The directory indexes via install telemetry, so proofguard appears
+once installs flow (`npx skills add mohamedzhioua/proofguard` — verified working, discovers
+all 5 guards across 12 agents). Driven by the launch, not a separate task.
+
+### 4. aitmpl.com / davila7/claude-code-templates — SKIP (no skills type yet)
+
+Its CONTRIBUTING supports agents/commands/mcps/settings/hooks — there is no "skills"
+component type. Revisit if they add one; a lower-value alternative is contributing
+proofguard's Claude Code hooks as a `hooks` component, but that's a heavier lift for less
+reach than the two lists above.
