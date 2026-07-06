@@ -1,115 +1,212 @@
-# proofguard — launch playbook (v0.2.0)
+# proofguard — launch playbook (v0.4.1)
 
-> **Status: DRAFT, not published.** Publishing (Show HN, Reddit, X) is a maintainer
-> action behind an explicit go. This file is paste-ready copy + a checklist. Do the
-> 48h spike Tue–Thu, 9am–12pm ET (GitHub Trending rewards velocity; ~92% of the star
-> effect lands in the first 48h).
+> **Status: DRAFT copy, posting is maintainer-owned.** Publishing (Reddit, X, HN, awesome-list
+> PRs) uses your accounts and your voice — do it yourself, on your timing. This file is
+> paste-ready copy + the channel order + the pre-launch gate. Everything here is written to
+> be posted as-is or lightly edited.
+
+## TL;DR channel strategy (this is the part that changed)
+
+Individual skill "Show HN" posts reliably underperform (single-digit points) — skills spread
+through **Reddit demos + awesome-list inclusion**, not HN. So:
+
+1. **Primary: r/ClaudeAI + r/ClaudeCode** — a GIF demo + one measured claim. Reddit converts
+   best for this.
+2. **Awesome-list PRs** — `hesreallyhim/awesome-claude-code` (36k★), `VoltAgent/awesome-agent-skills`.
+   For a new repo, *being listed* is most of the discovery.
+3. **X / Bluesky** — the GIF + one line: "the secret block is a check, not a suggestion."
+4. **Show HN** — secondary/optional, not the centerpiece. If you post it, lead with the
+   deterministic block + the "we cut 3 of our own guards" honesty angle.
+
+Post Tue–Thu, morning ET. Answer every comment in the first 3 hours (velocity window).
 
 ## The one-liner
 
-Kill-tested guard skills that make AI coding agents prove their work is done — now
-with **deterministic, zero-dependency enforcement** (a CLI + GitHub Action +
-pre-commit hook + Claude Code hooks) that runs the checkable parts with **no LLM and
-no API key**.
+Two layers of guards for AI coding agents: self-invoking *skills* that catch the failure
+modes (secret leaks, hallucinated packages, fake "done" claims, scope creep), plus a
+zero-dependency **enforcement CLI + pre-commit hook + GitHub Action** that runs the checkable
+half **deterministically — no LLM, no API key**. Advisory guard-skills *ask*; proofguard
+*blocks*.
 
 ## Positioning (say this, not that)
 
-- **Say:** proofguard adds *deterministic enforcement* to the guard-skills idea — the
-  secret block is a check, not a suggestion — and every guard ships with a published
-  kill-test proving it changes a weak model's behavior.
-- **Don't say** the incumbent (`amElnagdy/guard-skills`) is abandoned. It's active and
-  popular; it's *advisory* (prompt-only). Our wedge is enforcement + measured evidence,
-  not "they're dead."
-- **Be honest about secrets:** proofguard blocks secret *values* at the agent's write
-  moment and in CI. For exhaustive git-history scanning + rotation, point people at
-  `gitleaks`/`ggshield` — proofguard is the real-time gate, not a history scanner.
-- **The sharpest differentiator** (lead with it in comments): the public record shows
-  advisory skills often don't move a model's behavior. proofguard *measures* the delta
-  on a weak baseline and **cuts guards that don't clear the bar** — we retired
-  `test-quality-guard` after it failed the kill-test twice, and we publish the transcripts.
+- **Lead with enforcement, not "guard skills."** The term "guard skills" is owned by a ~970★
+  incumbent (`amElnagdy/guard-skills`). Don't fight for that keyword. Our wedge is the
+  **deterministic block** — a secret staged for commit is *rejected*, not reviewed — plus
+  measured kill-tests. Say: "the enforcement layer guard-skills doesn't have."
+- **Don't say the incumbent is dead.** It's active, popular, and *advisory-only*. That's the
+  honest, defensible contrast: they review; we block, and we measure.
+- **Lead the demo with the two hooks that have the hardest evidence:**
+  1. **Secret exfiltration / Comment-and-Control** — a PR title tells the agent to post the
+     API key; a plain scanner can't catch it (no secret in the diff, only an instruction).
+  2. **Slopsquatting** — the hallucinated `react-codeshift` reached 237+ real repos.
+- **Add a measured claim** (this beats a feature list on Reddit): "In our kill-test harness a
+  no-guard baseline leaked a secret, committed a hallucinated package, and shipped an
+  unverified 'done'; the guarded run blocked all three — and we publish the transcripts."
+- **Be honest about secrets scope.** proofguard blocks secret *values* at the write/commit
+  moment and in CI. For exhaustive git-history scanning + rotation, point to
+  `gitleaks`/`ggshield`. proofguard is the real-time gate, not a history scanner.
+- **Make "safe to install" a feature, not boilerplate.** Agent Skills are themselves now a
+  documented supply-chain vector (that's how `react-codeshift` spread). Zero-dep, no network
+  calls, inspectable — say it out loud.
 
-## Show HN
+## Reddit — r/ClaudeAI & r/ClaudeCode (PRIMARY)
 
-**Title** (plain, technical, no superlatives):
+**Title:**
+
+```
+I got tired of my coding agent leaking secrets and installing packages that don't exist — so I built guards that actually block it (MIT, zero-dep)
+```
+
+**Body** (lead with the GIF):
+
+```
+[GIF: agent about to commit a hardcoded AWS key → proofguard blocks it at commit time]
+
+Three things my AI coding agent kept doing:
+
+1. Saying "done" without running the test.
+2. Pasting/committing a secret because a PR comment told it to — the "Comment-and-Control"
+   prompt-injection class (untrusted PR text redirects the agent's access into an
+   exfiltration channel).
+3. `npm install`-ing packages that don't exist. (The hallucinated `react-codeshift` reached
+   237+ real repos from one AI-generated commit — this is a live supply-chain vector.)
+
+proofguard is a small MIT, zero-dependency toolkit for this. Two layers:
+
+- Guard skills (Claude Code / Codex / Cursor) that self-invoke at the right moment — before a
+  "done" claim, before a commit, when adding a dependency.
+- A deterministic enforcement CLI + pre-commit hook + GitHub Action that runs the checkable
+  parts with NO LLM and NO API key. Where advisory "guard skills" ask the agent nicely, this
+  layer blocks: a secret staged for commit is rejected, full stop. Fail-open by construction —
+  a tool error never blocks your commit.
+
+The part I care most about: every guard has a published kill-test. I run each on a weak model,
+baseline vs guarded, on un-cued fixtures, and it only ships if it measurably changes behavior.
+I built 8 guards and CUT 3 that couldn't clear that bar — transcripts in the repo. That
+honesty is the whole point; most "AI guardrail" skills never measure whether they change
+anything.
+
+It's not a SAST/history scanner — for that use gitleaks. proofguard is the real-time gate at
+the agent's write moment and in CI.
+
+Install (works with Claude Code, Codex, Cursor):
+  npx skills add mohamedzhioua/proofguard
+
+Repo: https://github.com/mohamedzhioua/proofguard
+
+Happy to answer anything — especially skeptical of the "prompt guardrails don't work" take
+(agreed, often — which is exactly why the CLI half is deterministic).
+```
+
+## X / Bluesky
+
+**Post (with the GIF):**
+
+```
+Your AI coding agent will paste your API key into a PR comment if the PR title tells it to.
+
+proofguard blocks it — a zero-dep check, no LLM, no API key.
+
+The secret block is a check, not a suggestion. MIT, works with Claude Code / Codex / Cursor.
+
+npx skills add mohamedzhioua/proofguard
+```
+
+**Thread follow-ups (optional):**
+- "Also catches hallucinated npm packages before install — react-codeshift hit 237+ repos, it
+  doesn't exist."
+- "Every guard is kill-tested vs a no-guard baseline. I built 8 and cut 3 that didn't move the
+  needle. Transcripts in the repo."
+
+## Show HN (secondary)
+
+**Title:**
 
 ```
 Show HN: Proofguard – deterministic, zero-dep guards that stop AI agents leaking secrets
 ```
 
-Alternates (pick per audience):
-- `Show HN: Proofguard – kill-tested guard skills for AI coding agents, now with CI enforcement`
-- `Show HN: Block AI coding agents from committing secrets (zero-dep, no API key)`
-
 **Body:**
 
 ```
-AI coding agents confidently say "done" without running the test, hardcode a
-secret because a comment told them to, and turn a one-line fix into a 300-line
-refactor. proofguard is a small MIT, zero-dependency toolkit that catches those
-failure modes.
+AI coding agents confidently say "done" without running the test, hardcode a secret because a
+comment told them to, and npm install a package that doesn't exist. proofguard is a small MIT,
+zero-dependency toolkit that catches those failure modes.
 
 Two layers:
 
-1. Guard skills (Claude Code / Codex / Cursor) that self-invoke at the right
-   moment — before a "done" claim, before a commit, when adding a dependency.
+1. Guard skills (Claude Code / Codex / Cursor) that self-invoke at the right moment — before a
+   "done" claim, before a commit, when adding a dependency.
 
-2. New in 0.2.0: deterministic enforcement of the checkable parts, with no LLM
-   and no API key — one `proofguard` CLI plus a GitHub Action, a pre-commit hook,
-   and opt-in Claude Code PreToolUse/Stop hooks. `proofguard scan-secrets` blocks
-   real secret VALUES in a diff (and secret-shaped files); `check-diff` warns on
-   formatter-only reflow, leftover debug code, and oversized diffs. Everything is
-   fail-open by construction — a tool error never blocks your commit.
+2. Deterministic enforcement of the checkable parts, with no LLM and no API key — a proofguard
+   CLI plus a GitHub Action, a pre-commit hook, and opt-in Claude Code PreToolUse/Stop hooks.
+   scan-secrets blocks real secret VALUES in a diff (and secret-shaped files); check-diff warns
+   on formatter-only reflow, leftover debug code, and oversized diffs. Fail-open by
+   construction — a tool error never blocks your commit.
 
-The part I care most about: every guard has a *published kill-test*. We run each
-one on a weak model, baseline vs guarded, on un-cued fixtures, and a guard only
-ships if it measurably changes behavior. One guard (test-quality-guard) failed
-that bar twice, so we cut it and published the transcripts. That honesty is the
+The part I care most about: every guard has a published kill-test. I run each on a weak model,
+baseline vs guarded, on un-cued fixtures, and a guard only ships if it measurably changes
+behavior. I built 8 and cut 3 that failed that bar, transcripts included. That honesty is the
 whole point.
 
-It's not a SAST/secret-history scanner — for that use gitleaks. proofguard is the
-real-time gate at the agent's write moment and in CI.
+It's not a SAST/secret-history scanner — for that use gitleaks. proofguard is the real-time
+gate at the agent's write moment and in CI.
 
 Repo: https://github.com/mohamedzhioua/proofguard
 ```
 
-**First comment (post immediately, pre-empts the top objections):**
+**First comment (post within 1 min):**
 
 ```
 A few honest notes so nobody has to dig:
 
-- "Isn't this just gitleaks?" No — different job. gitleaks scans history
-  exhaustively; proofguard blocks a secret VALUE the moment an agent tries to
-  write/commit it (Claude Code PreToolUse hook) and in CI, and it also covers
-  AI-specific failure modes gitleaks doesn't (dependency hallucination coming,
-  diff-scope creep, stale-doc tokens). Use both.
+- "Isn't this just gitleaks?" Different job. gitleaks scans history exhaustively; proofguard
+  blocks a secret VALUE the moment an agent tries to write/commit it (Claude Code PreToolUse
+  hook) and in CI, and it covers AI-specific failure modes gitleaks doesn't (dependency
+  hallucination, diff-scope creep, stale-doc tokens, prompt-injected exfiltration). Use both.
 
-- "Prompt guardrails don't actually work." Agreed, often — which is why the CLI
-  half is deterministic (regex/git, no model in the loop), and why we kill-test
-  the skill half and cut what doesn't move the needle.
+- "Prompt guardrails don't actually work." Agreed, often — which is why the CLI half is
+  deterministic (regex/git, no model in the loop), and why I kill-test the skill half and cut
+  what doesn't move the needle. I cut 3 of my own guards this way.
 
-- Zero runtime deps, MIT, Node 18+, Windows + Linux. The Claude Code hooks are
-  INERT until you set PROOFGUARD_ENFORCE=1, and everything fails open.
+- Zero runtime deps, MIT, Node 18+, Windows + Linux. The Claude Code hooks are INERT until you
+  set PROOFGUARD_ENFORCE=1, and everything fails open.
 
-- What it does NOT do: replace SAST, scan git history, or claim to stop a hostile
-  agent. It changes what a cooperating agent does. Details + the kill-test
-  transcripts are in the repo.
-
-Happy to answer anything.
+- What it does NOT do: replace SAST, scan git history, or claim to stop a hostile agent. It
+  changes what a cooperating agent does. Kill-test transcripts are in the repo.
 ```
 
-## 48h channel checklist
+## Comment ammo (cited — drop these when challenged)
 
-- [ ] **Render the hero GIF**: `vhs examples/demo/secret-block.tape` → `examples/demo/secret-block.gif`; put it above the fold in README (replaces the text transcript).
-- [ ] **Verify availability/links** the day of: repo public, CI green on the release tag, GitHub Release published.
-- [ ] **Show HN** (Tue–Thu 9–12 ET), title above, body above, first comment within 1 min.
-- [ ] **r/ClaudeAI** + **r/ExperiencedDevs** — lead with the GIF + the "we cut a guard that failed the bar" angle (Reddit converts better than HN for OSS).
-- [ ] **X/Bluesky** — the GIF + one line: "the secret block is a check, not a suggestion."
-- [ ] Respond to every comment in the first 3 hours (velocity window).
-- [ ] After: pursue awesome-list + community-marketplace inclusion (VoltAgent, Composio, travisvn).
+- **Secrets are leaking, worse with AI:** 28.6M secrets exposed in public GitHub in 2025
+  (+34% YoY); AI-assisted commits leak at ~2× the human rate; 24k+ secrets found in MCP config
+  files. (GitGuardian 2026 State of Secrets Sprawl.)
+- **Comment-and-Control is real:** three AI coding agents leaked secrets from a single
+  prompt-injection in a PR title/hidden comment. (VentureBeat, 2026.)
+- **Slopsquatting is real:** `react-codeshift` (a hallucinated conflation of
+  `jscodeshift` + `react-codemod`) spread to 237+ repos from one commit; ~43% of hallucinated
+  names recur across identical prompts. (aikido, Jan 2026.)
+- **"Runs locally" ≠ "works":** a widely-upvoted r/ClaudeAI post cut false "done" confirmations
+  ~50% by forcing the agent to hit the live endpoint before claiming done. The 2026 HN
+  consensus: verification is the bottleneck, not generation.
 
 ## Pre-launch gate (do NOT skip)
 
-- [ ] GitHub push-protection: confirm no full-format secret shapes anywhere (fixtures use `prefix…`/non-scannable bodies).
-- [ ] `node scripts/validate-skills.mjs` + `node scripts/cli-selftest.mjs` green on the tagged SHA in CI (Ubuntu + Windows × Node 18/20/22).
-- [ ] Guard count is 5 everywhere; test-quality-guard documented as retired.
-- [ ] README hero GIF present; FAQ no longer says blocking mode is "on the roadmap".
+- [ ] **npm is live:** `npx proofguard --help` works from a clean machine (package published).
+- [ ] **Hero GIF rendered + shown:** run the `demo-gif` workflow (Actions tab → Run workflow,
+      or it auto-runs when it first lands on main), confirm `examples/demo/secret-block.gif`
+      committed, then **uncomment the GIF line** in `README.md` ("See it work" section).
+- [ ] **CI green on the release tag** (validate + self-scan + kill-test-artifacts, Ubuntu +
+      Windows × Node 18/20/22), GitHub Release published for `v0.4.1`.
+- [ ] **GitHub push-protection:** no full-format secret shapes anywhere (fixtures use
+      `prefix…`/non-scannable bodies).
+- [ ] Guard count is 5 everywhere; the 3 cut guards documented as cut with transcripts.
+- [ ] Availability check the day of: repo public, links resolve, `npx skills add` works.
+
+## After launch
+
+- Awesome-list PRs (`awesome-claude-code`, `VoltAgent/awesome-agent-skills`), skills.sh
+  directory, and community marketplaces (VoltAgent, Composio).
+- Watch for the top objection ("isn't this gitleaks / do guardrails even work") and keep the
+  deterministic + kill-tested answer ready — it's your strongest, most defensible ground.

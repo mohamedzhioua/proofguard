@@ -1,0 +1,51 @@
+name: demo-gif
+
+# Renders the hero GIF from examples/demo/secret-block.tape and commits it back to
+# the repo, so it can live in the README without needing vhs/ttyd/ffmpeg locally.
+#
+# Trigger it manually (Actions tab → "demo-gif" → Run workflow), or it runs
+# automatically when the demo tape/script or the CLI it drives changes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - examples/demo/secret-block.tape
+      - examples/demo/secret-block.sh
+      - bin/**
+      - lib/**
+      - .github/workflows/demo-gif.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: demo-gif-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Render GIF with vhs
+        uses: charmbracelet/vhs-action@v2
+        with:
+          path: examples/demo/secret-block.tape
+
+      - name: Commit rendered GIF
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add examples/demo/secret-block.gif
+          if git diff --staged --quiet; then
+            echo "GIF unchanged — nothing to commit."
+          else
+            git commit -m "chore(demo): render hero GIF [skip ci]"
+            git push
+          fi

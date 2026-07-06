@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0 # needed so the PR base...head range is resolvable
 
-      - uses: mohamedzhioua/proofguard/.github/actions/proofguard@v0.2.0
+      - uses: mohamedzhioua/proofguard/.github/actions/proofguard@v0.4.1
         with:
           command: check
 ```

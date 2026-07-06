@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-07-06
+
+Docs + distribution release. No behavior change to the guards or the CLI checks.
+
+### Added
+
+- **npm distribution** — the `proofguard` enforcement CLI is now published to npm, so
+  `npx proofguard <check>` works without cloning the repo. (Previously the CLI was only
+  reachable via `node bin/proofguard.mjs` or a repo clone, which made the README's
+  `npx proofguard …` examples non-functional.)
+- **`demo-gif` workflow** (`.github/workflows/demo-gif.yml`) — renders the hero GIF
+  (`examples/demo/secret-block.gif`) reproducibly in CI via `charmbracelet/vhs-action` and
+  commits it back, so the launch demo needs no local `vhs`/`ttyd`/`ffmpeg`. Runs on manual
+  dispatch and when the demo tape/script or CLI it drives changes.
+
+### Changed
+
+- **README reframed around enforcement** — leads with the deterministic block ("guards that
+  *block*, not just advise") to differentiate from advisory guard-skills, surfaces the two
+  hardest-evidence failure modes (Comment-and-Control secret exfiltration; the `react-codeshift`
+  slopsquatting incident that reached 237+ real repos), and corrects the count to the honest
+  "built eight guards, cut three."
+- GitHub Action usage examples pinned to `@v0.4.1` (were the stale `@v0.2.0`), in `README.md`,
+  `docs/blocking-mode.md`, and the action's own README.
+- Dropped the dated "(new in 0.2.0)" markers now that enforcement is a core, established part
+  of the tool.
+- Launch playbook (`LAUNCH.md`) rewritten around a Reddit-primary channel strategy (skill
+  Show HNs underperform) with paste-ready copy and cited comment ammo.
+
 ## [0.4.0] - 2026-07-05
 
 ### Added

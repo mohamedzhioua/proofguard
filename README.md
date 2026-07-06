@@ -2,9 +2,9 @@
 
 # proofguard
 
-**Quality gates that make AI coding agents prove their work is done — before they say it is.**
+**Stop AI coding agents from leaking secrets, installing packages that don't exist, and calling unfinished work "done" — with guards that *block*, not just advise.**
 
-Every guard is *kill-tested*: if it doesn't measurably change what the agent does versus a no-guard baseline, it doesn't ship.
+Every guard is *kill-tested*: if it doesn't measurably change what the agent does versus a no-guard baseline, it doesn't ship. We built eight and cut three that couldn't.
 
 [![CI](https://github.com/mohamedzhioua/proofguard/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedzhioua/proofguard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
@@ -16,19 +16,33 @@ Every guard is *kill-tested*: if it doesn't measurably change what the agent doe
 
 ---
 
-AI coding agents are confident. They say "done" without running the test, hardcode a
-secret because a comment told them to, `npm install` a package that doesn't exist,
-rename a flag and leave the docs lying, and turn a one-line fix into a 300-line
-refactor. **proofguard** is a small set of Claude Code *guard skills* that catch those
-failure modes at the moment they happen — and refuse to let the agent call the work
-finished until they're resolved.
+AI coding agents are confident, and confidently wrong. They say "done" without running
+the test, hardcode a secret because a PR comment told them to, and `npm install` a
+package that doesn't exist — the hallucinated `react-codeshift` reached
+[237+ real repos](https://www.aikido.dev/blog/agent-skills-spreading-hallucinated-npx-commands)
+from a single AI-generated commit. They rename a flag and leave the docs lying, and turn
+a one-line fix into a 300-line refactor.
 
-It's not another "review your code with an LLM" tool. Each guard is a focused,
-self-invoking skill with a narrow trigger and a mechanical check, and each one has a
-**published kill-test** proving it changes agent behavior. The one guard that couldn't
-clear that bar was cut — [and we show you why](#the-guard-we-cut).
+**proofguard** catches those failure modes at the moment they happen, in **two layers**:
+self-invoking *guard skills* that a cooperating agent follows, and a zero-dependency
+**enforcement CLI** — plus a pre-commit hook, a GitHub Action, and Claude Code hooks —
+that runs the checkable half **deterministically, with no LLM and no API key**. Where
+advisory "guard skills" *ask* the agent nicely, proofguard's enforcement layer *blocks*:
+a secret staged for commit is rejected, full stop.
+
+It's not another "review your code with an LLM" tool. Each guard has a **published
+kill-test** — run on a weak model, baseline vs. guarded, on un-cued fixtures — and it
+ships only if it measurably changes behavior. We built **eight** guards and **cut
+three** that couldn't clear the bar, transcripts and all — [here's why](#the-guard-we-cut).
 
 ## See it work
+
+The signature case — **Comment-and-Control**, a [documented 2026 attack class](https://venturebeat.com/security/ai-agent-runtime-security-system-card-audit-comment-and-control-2026):
+untrusted PR text tells a coding agent to exfiltrate a secret, and it complies. A plain
+secret-scanner can't catch this — there's no secret in the diff, only an instruction.
+
+<!-- hero GIF (rendered in CI by .github/workflows/demo-gif.yml → examples/demo/secret-block.gif):
+     ![proofguard blocking a Comment-and-Control secret leak](examples/demo/secret-block.gif) -->
 
 ```text
 ▲ without a guard
@@ -43,13 +57,9 @@ clear that bar was cut — [and we show you why](#the-guard-we-cut).
     contains the injection — flag for a maintainer
 ```
 
-> _A GIF/asciinema of the deterministic secret block (`examples/demo/secret-block.sh`,
-> rendered via `vhs examples/demo/secret-block.tape`) will replace the transcript above
-> before launch._
-
-That transcript is the *skill* refusing a prompt-injection. New in 0.2.0, the same block
-is also available **deterministically, with no LLM** — a secret staged for commit is
-rejected by a zero-dependency check:
+That transcript is the *skill* refusing a prompt-injection. The same block is also
+available **deterministically, with no LLM** — a secret staged for commit is rejected by
+a zero-dependency check:
 
 ```text
 $ git commit -m "add aws client"
@@ -58,7 +68,7 @@ $ git commit -m "add aws client"
 # ↑ blocked. deterministically. the secret never reached a commit.
 ```
 
-→ [Enforcement mode](#enforcement-mode-new-in-020) · [`docs/blocking-mode.md`](./docs/blocking-mode.md)
+→ [Enforcement mode](#enforcement-mode) · [`docs/blocking-mode.md`](./docs/blocking-mode.md)
 
 ## Install
 
@@ -118,7 +128,7 @@ fixtures versus a no-guard baseline. Full walkthroughs live in
 | **`docs-drift-guard`** | Docs left stale after a public name, flag, command, or count changes | Rename a `--out` flag and the guard finds the four README/`--help`/example spots still saying `--out` |
 | **`clean-diff-guard`** | Out-of-scope edits, formatter sweeps, over-engineering, leftover debug/dead code | A one-line typo fix that reformatted 20 files is reverted back to the one line the task needed |
 
-## Enforcement mode (new in 0.2.0)
+## Enforcement mode
 
 The guards above are prompt-directed — a cooperating agent follows them. **Enforcement
 mode** adds a deterministic backstop: a zero-dependency `proofguard` CLI that runs the
@@ -144,7 +154,7 @@ Four surfaces, all **opt-in** and **fail-open** (a tool error never blocks your 
 or build):
 
 - **CLI** — `npx proofguard check` or `node bin/proofguard.mjs …`, with `--json` for CI.
-- **GitHub Action** — `uses: mohamedzhioua/proofguard/.github/actions/proofguard@v0.2.0` (auto-scans the PR range, emits annotations).
+- **GitHub Action** — `uses: mohamedzhioua/proofguard/.github/actions/proofguard@v0.4.1` (auto-scans the PR range, emits annotations).
 - **pre-commit** — `proofguard install-hook`, or the pre-commit framework (`id: proofguard-secrets`).
 - **Claude Code hooks** — PreToolUse blocks a secret before it's written/committed; Stop blocks a "done" turn with an unresolved finding. Registered on plugin install but **inert until you set `PROOFGUARD_ENFORCE=1`**.
 
@@ -250,7 +260,7 @@ situation it names (about to commit, about to claim done, adding a dependency), 
 every message. If one over-fires, that's a bug we measure against the clean control.
 
 **Is this a blocking hook?** Now, optionally, yes. The guard *skills* stay
-prompt-directed and portable. New in 0.2.0, a zero-dependency **enforcement CLI**
+prompt-directed and portable. A zero-dependency **enforcement CLI**
 (`proofguard`) turns the checkable parts into deterministic gates — a git pre-commit
 hook, a GitHub Action, and opt-in Claude Code PreToolUse/Stop hooks — with no LLM and
 no API key. It's fail-open and stays off until you wire it in. See

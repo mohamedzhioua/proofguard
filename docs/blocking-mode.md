@@ -129,7 +129,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # required so the PR base commit is available for --range
-      - uses: mohamedzhioua/proofguard/.github/actions/proofguard@v0.2.0
+      - uses: mohamedzhioua/proofguard/.github/actions/proofguard@v0.4.1
         with:
           command: check   # scan-secrets | check-diff | check
 ```
