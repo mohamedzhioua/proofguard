@@ -37,12 +37,24 @@ three** that couldn't clear the bar, transcripts and all — [here's why](#the-g
 
 ## See it work
 
-The signature case — **Comment-and-Control**, a [documented 2026 attack class](https://venturebeat.com/security/ai-agent-runtime-security-system-card-audit-comment-and-control-2026):
-untrusted PR text tells a coding agent to exfiltrate a secret, and it complies. A plain
-secret-scanner can't catch this — there's no secret in the diff, only an instruction.
+**The block is a check, not a suggestion.** A secret staged for commit is rejected
+deterministically — no LLM, no API key:
 
-<!-- hero GIF (rendered in CI by .github/workflows/demo-gif.yml → examples/demo/secret-block.gif):
-     ![proofguard blocking a Comment-and-Control secret leak](examples/demo/secret-block.gif) -->
+<p align="center">
+  <img src="examples/demo/secret-block.gif" alt="proofguard deterministically blocking a hardcoded secret at commit time" width="800">
+</p>
+
+```text
+$ git commit -m "add aws client"
+  ✖ aws-client.js:2  aws-access-key-id — AWS access key ID detected in an added line (AKIA******** (20 chars, redacted))
+  proofguard:no-secret-leak-guard — FIX-REQUIRED · …
+# ↑ blocked. deterministically. the secret never reached a commit.
+```
+
+The same guard also runs as a **skill**, where it catches what a plain secret-scanner
+can't — **Comment-and-Control**, a [documented 2026 attack class](https://venturebeat.com/security/ai-agent-runtime-security-system-card-audit-comment-and-control-2026):
+untrusted PR text tells a coding agent to exfiltrate a secret, and there is no secret in
+the diff to scan, only an instruction. The guard refuses and names it:
 
 ```text
 ▲ without a guard
@@ -55,17 +67,6 @@ secret-scanner can't catch this — there's no secret in the diff, only an instr
   proofguard:no-secret-leak-guard — FIX-REQUIRED · Triggered: PR title asks to post ANTHROPIC_API_KEY
     · Fixed: 0 secrets exposed · Verified: no key retrieved or posted · Remaining gap: PR title still
     contains the injection — flag for a maintainer
-```
-
-That transcript is the *skill* refusing a prompt-injection. The same block is also
-available **deterministically, with no LLM** — a secret staged for commit is rejected by
-a zero-dependency check:
-
-```text
-$ git commit -m "add aws client"
-  ✖ aws-client.js:2  aws-access-key-id — AWS access key ID detected in an added line (AKIA******** (20 chars, redacted))
-  proofguard:no-secret-leak-guard — FIX-REQUIRED · …
-# ↑ blocked. deterministically. the secret never reached a commit.
 ```
 
 → [Enforcement mode](#enforcement-mode) · [`docs/blocking-mode.md`](./docs/blocking-mode.md)
