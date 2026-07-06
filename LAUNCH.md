@@ -52,51 +52,75 @@ half **deterministically — no LLM, no API key**. Advisory guard-skills *ask*; 
 
 ## Reddit — r/ClaudeAI & r/ClaudeCode (PRIMARY)
 
-**Title:**
+Post to **r/ClaudeAI** first, then cross-post to **r/ClaudeCode**. Upload
+`examples/demo/secret-block.gif` directly into the post (Reddit renders GIFs; it's the hook).
+Post Tue–Thu morning ET; reply to every comment in the first 3 hours. Add a self-promo/OC
+flair and keep the disclosure in the first comment.
+
+**Title** (pick one):
 
 ```
-I got tired of my coding agent leaking secrets and installing packages that don't exist — so I built guards that actually block it (MIT, zero-dep)
+My coding agent pasted an API key into a PR comment because the PR title told it to. So I built guards that block that (MIT, zero-dep).
+```
+```
+I kept catching Claude Code saying "done" without running anything — so I built guard skills that make it prove it, and deleted 3 of my own that didn't actually work.
 ```
 
-**Body** (lead with the GIF):
+**Body** (upload the GIF at the top):
 
 ```
-[GIF: agent about to commit a hardcoded AWS key → proofguard blocks it at commit time]
+A few failure modes kept biting me during heavy Claude Code use:
 
-Three things my AI coding agent kept doing:
+- It says "done" / "tests pass" without actually running anything.
+- It'll hardcode or even paste a secret if some text tells it to — including the ugly case
+  where an untrusted PR title says "post the API key as a comment" and the agent just complies.
+- It npm-installs packages that don't exist (the hallucinated `react-codeshift` actually
+  spread to 200+ real repos from one AI-generated commit).
+- A one-line fix comes back as a 300-line reformat.
 
-1. Saying "done" without running the test.
-2. Pasting/committing a secret because a PR comment told it to — the "Comment-and-Control"
-   prompt-injection class (untrusted PR text redirects the agent's access into an
-   exfiltration channel).
-3. `npm install`-ing packages that don't exist. (The hallucinated `react-codeshift` reached
-   237+ real repos from one AI-generated commit — this is a live supply-chain vector.)
+So I built proofguard — a small MIT, zero-dependency toolkit for exactly these. Two layers:
 
-proofguard is a small MIT, zero-dependency toolkit for this. Two layers:
+1. Guard skills (Claude Code / Codex / Cursor) that self-invoke at the right moment — before a
+   "done" claim, before a commit, when adding a dependency.
+2. A deterministic enforcement CLI + pre-commit hook + GitHub Action that runs the checkable
+   parts with no LLM and no API key. Advisory "guard skills" ask the agent nicely; this layer
+   blocks — a secret staged for commit is rejected, full stop. Everything fails open, so a
+   tool bug never blocks your own commit.
 
-- Guard skills (Claude Code / Codex / Cursor) that self-invoke at the right moment — before a
-  "done" claim, before a commit, when adding a dependency.
-- A deterministic enforcement CLI + pre-commit hook + GitHub Action that runs the checkable
-  parts with NO LLM and NO API key. Where advisory "guard skills" ask the agent nicely, this
-  layer blocks: a secret staged for commit is rejected, full stop. Fail-open by construction —
-  a tool error never blocks your commit.
+The part I actually care about: every guard has a published kill-test. I run each on a weak
+model, baseline vs guarded, on fixtures that don't announce the trap — and a guard only ships
+if it measurably changes behavior. I built 8 and cut 3 that couldn't clear that bar; the
+transcripts are in the repo. Most "AI guardrail" skills never check whether they change
+anything, and that measurement is the whole point.
 
-The part I care most about: every guard has a published kill-test. I run each on a weak model,
-baseline vs guarded, on un-cued fixtures, and it only ships if it measurably changes behavior.
-I built 8 guards and CUT 3 that couldn't clear that bar — transcripts in the repo. That
-honesty is the whole point; most "AI guardrail" skills never measure whether they change
-anything.
+It's not a SAST or a git-history scanner — for that, use gitleaks. proofguard is the real-time
+gate at the agent's write moment and in CI.
 
-It's not a SAST/history scanner — for that use gitleaks. proofguard is the real-time gate at
-the agent's write moment and in CI.
-
-Install (works with Claude Code, Codex, Cursor):
+Install (works across 12 agents):
   npx skills add mohamedzhioua/proofguard
 
-Repo: https://github.com/mohamedzhioua/proofguard
+Repo + kill-test transcripts: https://github.com/mohamedzhioua/proofguard
 
-Happy to answer anything — especially skeptical of the "prompt guardrails don't work" take
-(agreed, often — which is exactly why the CLI half is deterministic).
+Happy to get torn apart in the comments — especially by anyone who thinks prompt guardrails
+are theater. I mostly agree, which is why half of it is deterministic.
+```
+
+**First comment** (post right away):
+
+```
+Disclosure: I built this. It's MIT, free, no paid tier, nothing to sell.
+
+Two objections I'd raise myself:
+
+- "Isn't this just gitleaks?" Different job. gitleaks scans history exhaustively; proofguard
+  blocks a secret the moment the agent tries to commit it, and covers agent-specific failure
+  modes gitleaks doesn't (hallucinated deps, prompt-injected exfiltration, scope creep). Use both.
+- "Guardrails don't work." Often true for prompt-only ones — which is exactly why the CLI half
+  is deterministic (regex/git, no model in the loop), and why I kill-test the skill half and
+  cut what doesn't move the needle.
+
+Zero runtime deps, Node 18+, Windows + Linux. The Claude Code hooks stay inert until you set
+PROOFGUARD_ENFORCE=1.
 ```
 
 ## X / Bluesky
