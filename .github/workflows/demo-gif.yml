@@ -1,10 +1,13 @@
 name: demo-gif
 
-# Renders the hero GIF from examples/demo/secret-block.tape and commits it back to
-# the repo, so it can live in the README without needing vhs/ttyd/ffmpeg locally.
+# Renders the hero GIF from examples/demo/secret-block.tape and commits it back to the
+# repo, so it can live in the README without needing vhs/ttyd/ffmpeg locally.
 #
-# Trigger it manually (Actions tab → "demo-gif" → Run workflow), or it runs
+# Trigger it manually (Actions tab -> "demo-gif" -> Run workflow), or it re-renders
 # automatically when the demo tape/script or the CLI it drives changes.
+#
+# Deps (ffmpeg, ttyd, vhs) are installed directly rather than via charmbracelet/vhs-action,
+# whose bundled ffmpeg installer is flaky on hosted runners.
 on:
   workflow_dispatch:
   push:
@@ -14,7 +17,6 @@ on:
       - examples/demo/secret-block.sh
       - bin/**
       - lib/**
-      - .github/workflows/demo-gif.yml
 
 permissions:
   contents: write
@@ -33,10 +35,29 @@ jobs:
         with:
           node-version: 20
 
-      - name: Render GIF with vhs
-        uses: charmbracelet/vhs-action@v2
-        with:
-          path: examples/demo/secret-block.tape
+      - name: Install ffmpeg, ttyd, and vhs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          # ttyd static binary
+          sudo curl -fsSL -o /usr/local/bin/ttyd \
+            https://github.com/tsl0922/ttyd/releases/latest/download/ttyd.x86_64
+          sudo chmod +x /usr/local/bin/ttyd
+          # vhs .deb (authenticated API call to avoid rate limits)
+          VHS_DEB=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/charmbracelet/vhs/releases/latest \
+            | grep browser_download_url | grep -E '_amd64\.deb"' | head -1 | cut -d'"' -f4)
+          curl -fsSL -o /tmp/vhs.deb "$VHS_DEB"
+          sudo dpkg -i /tmp/vhs.deb || sudo apt-get install -f -y
+          ffmpeg -version | head -1
+          ttyd --version
+          vhs --version
+
+      - name: Render GIF
+        run: vhs examples/demo/secret-block.tape
 
       - name: Commit rendered GIF
         run: |
@@ -44,7 +65,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add examples/demo/secret-block.gif
           if git diff --staged --quiet; then
-            echo "GIF unchanged — nothing to commit."
+            echo "GIF unchanged - nothing to commit."
           else
             git commit -m "chore(demo): render hero GIF [skip ci]"
             git push
