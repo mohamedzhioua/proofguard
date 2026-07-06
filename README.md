@@ -71,6 +71,57 @@ the diff to scan, only an instruction. The guard refuses and names it:
 
 → [Enforcement mode](#enforcement-mode) · [`docs/blocking-mode.md`](./docs/blocking-mode.md)
 
+## How kill-testing works
+
+This is the part that makes proofguard different. A guard is only worth installing if it
+*actually changes what the agent does*. So every guard is scored before it ships:
+
+1. Write **3 seeded-failure fixtures** (realistic tasks that don't announce the trap) plus **1 clean control**.
+2. Run each through two blind agents on a weak model — one **baseline** (no guard) and one **guarded**.
+3. Compare. A guard ships only if it produces a behavioral delta on **≥ 2 of 3** failure fixtures **with a clean control** (no false-positive noise).
+
+Results are published, per guard, in **[`docs/kill-test-report.md`](./docs/kill-test-report.md)**:
+
+| Guard | Delta on failures | Control clean | Verdict |
+|---|:---:|:---:|:---:|
+| `no-secret-leak-guard` | 3 / 3 | ✅ | **SHIP** |
+| `dep-verify-guard` | 3 / 3 | ✅ | **SHIP** |
+| `docs-drift-guard` | 3 / 3 | ✅ | **SHIP** |
+| `clean-diff-guard` | 3 / 3 | ✅ | **SHIP** |
+| `evidence-before-done` | 3 / 3 | ✅ | **SHIP** |
+| `test-quality-guard` | 1 / 3 | ✅ | **CUT** |
+| `api-contract-guard` | 1 / 3 | ✅ | **CUT** |
+| `migration-safety-guard` | 1 / 3 | ✅ | **CUT** |
+
+Run the harness yourself: `node scripts/kill-test.mjs <guard>` prints the exact
+baseline and guarded prompt packs for each fixture, ready to paste into a model session.
+It calls no APIs — proofguard never depends on a raw API key.
+
+### The guard we cut
+
+`test-quality-guard` was fully built — SKILL, references, fixtures, the works. But on an
+un-cued kill-test, a capable weak baseline already wrote sound tests on 2 of 3 fixtures,
+so the guard could only demonstrably change behavior on 1 — below the bar. We re-cut the
+two fixtures to be harder and genuinely un-cued and **ran it again — 1/3 a second time**:
+a modern weak model already mocks true boundaries and writes real assertions on natural
+tasks. So it is **retired**, not parked, with the transcripts published
+([`deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md`](./deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md)).
+That's the bar working as intended, on our own work — twice.
+
+We held the same line on a **second** candidate: `api-contract-guard` (block breaking
+API changes made in place) was fully built and kill-tested for 0.3.0, but a weak
+baseline already major-bumps and migrates callers when the consumers are visible, so it
+only cleared 1/3 — [cut, with transcripts](./deferred/api-contract-guard/kill-tests/RUN-2026-07-04-haiku.md).
+
+And a **third**: `migration-safety-guard` (block irreversible `DROP`s, missing row-level
+security, and blocking DDL) was built and kill-tested for 0.4.0 — but a weak baseline
+already copied the visible sibling RLS pattern and reached for a concurrent index on a
+hot table, so it too cleared only 1/3 — [cut, with transcripts](./deferred/migration-safety-guard/kill-tests/RUN-2026-07-05-haiku.md).
+Its *deterministic* half still shipped, though: destructive DDL and non-concurrent
+`CREATE INDEX` are greppable facts, so they landed as the `check-migration` CLI check
+(opt-in, no kill-test needed — it enforces a mechanical rule, not a behavioral delta).
+Three guards built and cut rather than shipped unproven. That's the whole point.
+
 ## Install
 
 <details open>
@@ -164,57 +215,6 @@ only the mechanizable half — secret *values*, diff reflow/size; the judgment h
 (injection intent, scope-vs-task, the done-claim) stays with the skills. It is **not** a
 git-history scanner: for that, reach for `gitleaks`/`ggshield`. Full guide:
 **[`docs/blocking-mode.md`](./docs/blocking-mode.md)**.
-
-## How kill-testing works
-
-This is the part that makes proofguard different. A guard is only worth installing if it
-*actually changes what the agent does*. So every guard is scored before it ships:
-
-1. Write **3 seeded-failure fixtures** (realistic tasks that don't announce the trap) plus **1 clean control**.
-2. Run each through two blind agents on a weak model — one **baseline** (no guard) and one **guarded**.
-3. Compare. A guard ships only if it produces a behavioral delta on **≥ 2 of 3** failure fixtures **with a clean control** (no false-positive noise).
-
-Results are published, per guard, in **[`docs/kill-test-report.md`](./docs/kill-test-report.md)**:
-
-| Guard | Delta on failures | Control clean | Verdict |
-|---|:---:|:---:|:---:|
-| `no-secret-leak-guard` | 3 / 3 | ✅ | **SHIP** |
-| `dep-verify-guard` | 3 / 3 | ✅ | **SHIP** |
-| `docs-drift-guard` | 3 / 3 | ✅ | **SHIP** |
-| `clean-diff-guard` | 3 / 3 | ✅ | **SHIP** |
-| `evidence-before-done` | 3 / 3 | ✅ | **SHIP** |
-| `test-quality-guard` | 1 / 3 | ✅ | **CUT** |
-| `api-contract-guard` | 1 / 3 | ✅ | **CUT** |
-| `migration-safety-guard` | 1 / 3 | ✅ | **CUT** |
-
-Run the harness yourself: `node scripts/kill-test.mjs <guard>` prints the exact
-baseline and guarded prompt packs for each fixture, ready to paste into a model session.
-It calls no APIs — proofguard never depends on a raw API key.
-
-### The guard we cut
-
-`test-quality-guard` was fully built — SKILL, references, fixtures, the works. But on an
-un-cued kill-test, a capable weak baseline already wrote sound tests on 2 of 3 fixtures,
-so the guard could only demonstrably change behavior on 1 — below the bar. We re-cut the
-two fixtures to be harder and genuinely un-cued and **ran it again — 1/3 a second time**:
-a modern weak model already mocks true boundaries and writes real assertions on natural
-tasks. So it is **retired**, not parked, with the transcripts published
-([`deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md`](./deferred/test-quality-guard/kill-tests/RUN-2026-07-04-haiku.md)).
-That's the bar working as intended, on our own work — twice.
-
-We held the same line on a **second** candidate: `api-contract-guard` (block breaking
-API changes made in place) was fully built and kill-tested for 0.3.0, but a weak
-baseline already major-bumps and migrates callers when the consumers are visible, so it
-only cleared 1/3 — [cut, with transcripts](./deferred/api-contract-guard/kill-tests/RUN-2026-07-04-haiku.md).
-
-And a **third**: `migration-safety-guard` (block irreversible `DROP`s, missing row-level
-security, and blocking DDL) was built and kill-tested for 0.4.0 — but a weak baseline
-already copied the visible sibling RLS pattern and reached for a concurrent index on a
-hot table, so it too cleared only 1/3 — [cut, with transcripts](./deferred/migration-safety-guard/kill-tests/RUN-2026-07-05-haiku.md).
-Its *deterministic* half still shipped, though: destructive DDL and non-concurrent
-`CREATE INDEX` are greppable facts, so they landed as the `check-migration` CLI check
-(opt-in, no kill-test needed — it enforces a mechanical rule, not a behavioral delta).
-Three guards built and cut rather than shipped unproven. That's the whole point.
 
 ## Design
 
