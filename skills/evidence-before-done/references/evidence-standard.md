@@ -8,7 +8,9 @@ command, and the regression rule for bug fixes.
 
 Evidence is a **command that was actually executed in this session, plus
 its actual output**, pasted or quoted verbatim (trimmed if long, but not
-edited or invented). Concretely, evidence looks like:
+edited or invented). One edit is required: a secret value becomes
+`[REDACTED: <what it is>]`, and you say so. Output that is left out
+because it held a secret is not evidence. Concretely, evidence looks like:
 
 - `npm test -- auth` → the real pass/fail summary line(s) and, on failure,
   the real stack trace/assertion message.
