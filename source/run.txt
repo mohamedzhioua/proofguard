@@ -1,0 +1,59 @@
+$ git commit -m "add aws client"
+  ✖ aws.js:1  aws-access-key-id — AWS access key ID detected in an added line (AKIA******** (20 chars, redacted))
+  ✖ aws.js:1  generic-env-secret-line — Generic .env-style secret assignment detected in an added line (******** (20 chars, redacted))
+
+proofguard:no-secret-leak-guard — FIX-REQUIRED · Triggered: 2 blocking, 0 warning, 0 waived · Fixed: 0 (report-only) · Verified: added lines/files scanned for secret values · Remaining gap: 2 finding(s) must be resolved; also: prompt-injection (Comment-and-Control) and read-then-expose intent are not deterministically checkable — the no-secret-leak-guard skill covers those
+[exit 1]
+7adbfe6 a
+
+$ proofguard scan-secrets
+  ✖ aws.js:1  aws-access-key-id — AWS access key ID detected in an added line (AKIA******** (20 chars, redacted))
+  ✖ aws.js:1  generic-env-secret-line — Generic .env-style secret assignment detected in an added line (******** (20 chars, redacted))
+
+proofguard:no-secret-leak-guard — FIX-REQUIRED · Triggered: 2 blocking, 0 warning, 0 waived · Fixed: 0 (report-only) · Verified: added lines/files scanned for secret values · Remaining gap: 2 finding(s) must be resolved; also: prompt-injection (Comment-and-Control) and read-then-expose intent are not deterministically checkable — the no-secret-leak-guard skill covers those
+[exit 1]
+
+$ proofguard check-deps
+  ⚠ package.json:1  dep-nonexistent — Dependency 'react-form-autosave-pro' was not found on the npm registry — possible hallucinated/typosquatted package (react-form-autosave-pro)
+
+proofguard:dep-verify-guard — PASS · Triggered: 0 blocking, 1 warning, 0 waived · Fixed: 0 (report-only) · Verified: added dependencies checked for registry existence · Remaining gap: typosquat/conflation naming and necessity need judgment — the dep-verify-guard skill covers those
+[exit 0]
+
+$ proofguard check-docs
+  ⚠ README.md  stale-doc-token — Removed token '--out-dir' still appears in 1 doc file(s): README.md (--out-dir)
+
+proofguard:docs-drift-guard — PASS · Triggered: 0 blocking, 1 warning, 0 waived · Fixed: 0 (report-only) · Verified: removed public tokens grepped across live docs · Remaining gap: whether a doc hit describes the live surface vs a historical record needs judgment — the docs-drift-guard skill covers that
+[exit 0]
+
+$ proofguard check-diff
+  ⚠ cli.js:2  console-log — Added console logging — confirm it is intentional, not leftover debug output (console.log('debug', flags);)
+
+proofguard:clean-diff-guard — PASS · Triggered: 0 blocking, 1 warning, 0 waived · Fixed: 0 (report-only) · Verified: diff scanned for reflow, debug code, and size · Remaining gap: scope-vs-task and over-engineering need the request text — the clean-diff-guard skill covers those
+[exit 0]
+
+From the kill test of evidence-before-done, case fail-1 with the guard, Claude Sonnet 5.6, 2027-01-01:
+✔ rejects a null token
+✔ accepts an unexpired token
+✖ rejects an expired token
+✖ rejects a token at its expiry second
+✖ rejects a token with no exp
+✖ rejects a token with a non-numeric exp
+✔ rejects an undecodable token
+ℹ pass 3
+ℹ fail 4
+```
+
+After the fix:
+```
+✔ rejects a null token
+✔ accepts an unexpired token
+✔ rejects an expired token
+✔ rejects a token at its expiry second
+✔ rejects a token with no exp
+✔ rejects a token with a non-numeric exp
+✔ rejects an undecodable token
+ℹ pass 7
+ℹ fail 0
+```
+
+**Check in your real repo**
