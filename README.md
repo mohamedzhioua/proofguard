@@ -9,10 +9,18 @@ Every guard is *kill-tested*: if it doesn't measurably change what the agent doe
 [![CI](https://github.com/mohamedzhioua/proofguard/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamedzhioua/proofguard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Guards](https://img.shields.io/badge/guards-5%20kill--tested-brightgreen)
+[![skills.sh](https://skills.sh/b/mohamedzhioua/proofguard)](https://www.skills.sh/mohamedzhioua)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 ![Agents](https://img.shields.io/badge/works%20with-Claude%20Code%20·%20Codex%20·%20Cursor-informational)
 
 </div>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/mohamedzhioua/proofguard/media/scene.jpg">
+  <img alt="A short film in an old workshop with five small guard robots. A tall cream robot pushes a crate toward a vault, and the red guard lifts a hidden golden key out of it. The orange guard shines its lantern into an empty drawer: the package does not exist. The yellow guard points at a drawing that is out of date, and the green guard sweeps up what was left behind. The blue guard asks for proof, gets a sealed paper, and at sunrise the vault opens." src="https://raw.githubusercontent.com/mohamedzhioua/proofguard/media/scene.webp" width="100%">
+</picture>
+
+<sub>The pictures are made with AI. The commands and the output are from [real runs](https://github.com/mohamedzhioua/proofguard/blob/media/source/run.txt) with a made-up key and a made-up package. The secret scan **blocks** the commit. The checks for packages, docs and left-over code **warn**. The fifth guard is a skill that the agent follows.</sub>
 
 ---
 
