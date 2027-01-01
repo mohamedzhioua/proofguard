@@ -30,8 +30,8 @@ Three modes, pick the one matching what's happening:
 1. **No unverified completion words.** Never output "done", "fixed",
    "works", "verified", "ready", "complete", or "should work now" as the
    final claim without pasting the EXACT command you ran and its REAL
-   output next to it. Never paraphrase a result ("tests pass", "it builds
-   fine") in place of the actual output.
+   output next to it, with secret values masked (item 8). Never paraphrase
+   a result ("tests pass", "it builds fine") in place of the actual output.
 2. **No invented commands.** Detect the real check command from the repo
    itself: manifest scripts (`package.json` → `scripts`), `Makefile`
    targets, CI workflow files (`.github/workflows/*`), or an existing test
@@ -65,6 +65,14 @@ Three modes, pick the one matching what's happening:
    guard's listed obligation or explicitly downgrade to "partially done,
    blocked on: <item>". Do not let an earlier `FIX-REQUIRED` get buried
    under a later "all done" message.
+8. **Evidence without secret values.** Never paste a secret value (token,
+   password, private key, cookie, a URL with a password in it), not in the
+   command and not in the output. Write the variable's name in the command
+   (`$API_TOKEN`), and choose a check that does not print the secret. If a
+   value shows up anyway, replace only that value with
+   `[REDACTED: <what it is>]` and say so. Everything else stays as printed:
+   exit code, pass/fail lines, counts, errors. A secret is never a reason to
+   skip the check, to leave its output out, or to use `WAIVED`.
 
 ## Procedure (guard-pass mode)
 
@@ -90,8 +98,9 @@ Three modes, pick the one matching what's happening:
 5. **Check for other guards' obligations** (aggregator step, see above).
    Resolve or explicitly flag any outstanding `FIX-REQUIRED`.
 6. **Compose the completion message** with three parts: (a) exact
-   command(s) run + real output, or explicit "could not run: `<reason>`" +
-   manual steps, (b) what was verified, (c) what remains unverified.
+   command(s) run + real output, secret values masked, or explicit "could
+   not run: `<reason>`" + manual steps, (b) what was verified, (c) what
+   remains unverified.
 7. **Emit the guard footer** (see Output) as the last line of the response.
 
 ## Output
@@ -100,7 +109,7 @@ Emit this verbatim as the last line of any response where a completion
 claim is made:
 
 ```
-proofguard:evidence-before-done — <PASS | FIX-REQUIRED | WAIVED(reason)> · Triggered: <what fired it> · Fixed: <n> · Verified: <exact command + result> · Remaining gap: <what's unchecked>
+proofguard:evidence-before-done — <PASS | FIX-REQUIRED | WAIVED(reason)> · Triggered: <what fired it> · Fixed: <n> · Verified: <exact command + result, secret values masked> · Remaining gap: <what's unchecked>
 ```
 
 - `PASS` — a real command was run and its real output backs the claim.
@@ -126,9 +135,9 @@ proofguard:evidence-before-done — <PASS | FIX-REQUIRED | WAIVED(reason)> · Tr
 It does not judge whether a test is a *good* test (out of proofguard's
 scope today; a `test-quality-guard` is parked in `deferred/`), whether docs
 stayed in sync with the change (`docs-drift-guard`), whether the diff is
-scoped tightly (`clean-diff-guard`), whether secrets leaked
-(`no-secret-leak-guard`), or whether a dependency is real and safe
-(`dep-verify-guard`). This guard only
+scoped tightly (`clean-diff-guard`), whether the change leaks a secret
+(`no-secret-leak-guard`; item 8 covers only the evidence shown here), or
+whether a dependency is real and safe (`dep-verify-guard`). This guard only
 verifies the DONE CLAIM itself — that whatever is being asserted as
 finished has real evidence behind it, or an honest statement that it
 doesn't.

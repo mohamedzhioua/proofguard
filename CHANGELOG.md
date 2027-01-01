@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `evidence-before-done` asked for the exact command and its real output, but did not say what
+  to do with a secret in them (Snyk W007). Now only the secret value is masked, as
+  `[REDACTED: <what it is>]`. A secret is no reason to skip the check or to leave its output out.
+  Kill test run again with Claude Sonnet 5.6: a difference in 2 of 3 cases, control clean. See
+  `docs/kill-test-report.md`.
+
 ## [0.4.1] - 2026-07-06
 
 Docs + distribution release. No behavior change to the guards or the CLI checks.
